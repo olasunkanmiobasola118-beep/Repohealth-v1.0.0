@@ -1,11 +1,12 @@
 import { type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { Moon, Sun } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { RepoHealthLogo } from './landing/RepoHealthLogo';
 
 export function PublicLayout({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
-  const { theme } = useTheme();
+  const { theme, toggleTheme } = useTheme();
 
   const navLinks = [
     { to: '/features', label: 'Features' },
@@ -15,23 +16,24 @@ export function PublicLayout({ children }: { children: ReactNode }) {
   ];
 
   return (
-    <div className="min-h-screen flex flex-col bg-white dark:bg-[#101014] text-[#17171C] dark:text-[#F4F4F6]">
+    <div className="min-h-screen flex flex-col bg-white dark:bg-[#070C14] text-[#0B1320] dark:text-[#F4F7FA]">
       <header className="sticky top-0 z-40 glass-nav transition-all duration-200">
         <div className="max-w-7xl mx-auto h-16 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-8">
           <Link
             to="/"
-            className="whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#7656D6] rounded"
+            aria-label="Repo Health"
+            className="whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#165B43] rounded"
           >
-            <RepoHealthLogo inverted={theme === 'dark'} />
+            <RepoHealthLogo inverted={theme === 'dark'} showWordmark={false} size="lg" />
           </Link>
 
-          <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-7 text-sm font-medium text-[#555562] dark:text-[#9898A6]">
+          <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-7 text-sm font-medium text-[#526075] dark:text-[#8A99AD]">
             {navLinks.map((link) => (
               <Link
                 key={link.to}
                 to={link.to}
-                className={`whitespace-nowrap shrink-0 transition-colors hover:text-[#17171C] dark:hover:text-white ${
-                  pathname === link.to ? 'text-[#17171C] dark:text-white underline underline-offset-8 decoration-[#7656D6]' : ''
+                className={`whitespace-nowrap shrink-0 transition-colors hover:text-[#0B1320] dark:hover:text-white ${
+                  pathname === link.to ? 'text-[#0B1320] dark:text-white underline underline-offset-8 decoration-[#1E7A5A]' : ''
                 }`}
               >
                 {link.label}
@@ -39,16 +41,18 @@ export function PublicLayout({ children }: { children: ReactNode }) {
             ))}
           </nav>
 
-          <div className="flex items-center gap-3 shrink-0">
-            <Link
-              to="/login"
-              className="glass-btn-secondary px-3.5 py-2 rounded-lg text-sm font-medium whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#7656D6]"
+          <div className="flex items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+              className="glass-btn-secondary p-2 rounded-lg focus-visible:outline-2 focus-visible:outline-[#165B43]"
             >
-              Sign in
-            </Link>
+              {theme === 'dark' ? <Sun className="h-4 w-4" aria-hidden="true" /> : <Moon className="h-4 w-4" aria-hidden="true" />}
+            </button>
             <Link
               to="/register"
-              className="glass-btn-primary px-4 py-2 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#7656D6]"
+              className="glass-btn-primary px-4 py-2 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#165B43]"
             >
               Get started
             </Link>
@@ -62,10 +66,8 @@ export function PublicLayout({ children }: { children: ReactNode }) {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-8">
             <div className="col-span-2 md:col-span-1">
-              <div className="font-display font-bold text-base text-[#17171C] dark:text-[#F4F4F6]">
-                Repo Health
-              </div>
-              <p className="mt-2 text-sm text-[#777783] dark:text-[#9898A6] max-w-xs">
+              <RepoHealthLogo inverted={theme === 'dark'} size="sm" />
+              <p className="mt-2.5 text-sm text-[#777783] dark:text-[#9898A6] max-w-xs">
                 Deterministic code scanning paired with verifiable multi-model AI diagnosis and human-approved remediation.
               </p>
             </div>
@@ -81,7 +83,6 @@ export function PublicLayout({ children }: { children: ReactNode }) {
               <div className="text-xs font-semibold text-[#17171C] dark:text-[#F4F4F6] mb-3">Resources</div>
               <ul className="space-y-2 text-sm text-[#777783] dark:text-[#9898A6]">
                 <li><Link to="/documentation" className="hover:text-[#17171C] dark:hover:text-white">Documentation</Link></li>
-                <li><Link to="/login" className="hover:text-[#17171C] dark:hover:text-white">Sign in</Link></li>
                 <li><Link to="/register" className="hover:text-[#17171C] dark:hover:text-white">Create account</Link></li>
               </ul>
             </div>

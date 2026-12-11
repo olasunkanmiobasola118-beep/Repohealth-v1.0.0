@@ -1,11 +1,19 @@
 import crypto from 'node:crypto';
 
+let ephemeralEncryptionKey: Buffer | null = null;
+
 function getDerivedKey(): Buffer {
-  const secret =
-    process.env.ENCRYPTION_SECRET ||
-    process.env.GEMINI_API_KEY ||
-    'repo-health-local-dev-ephemeral-key-32b';
-  return crypto.createHash('sha256').update(secret).digest();
+  if (process.env.ENCRYPTION_SECRET) {
+    return crypto.createHash('sha256').update(process.env.ENCRYPTION_SECRET).digest();
+  }
+  const baseSecret = process.env.SESSION_SECRET || process.env.GEMINI_API_KEY;
+  if (baseSecret) {
+    return crypto.createHmac('sha256', baseSecret).update('repo-health:aes-gcm-v1').digest();
+  }
+  if (!ephemeralEncryptionKey) {
+    ephemeralEncryptionKey = crypto.randomBytes(32);
+  }
+  return ephemeralEncryptionKey;
 }
 
 export function encryptSecret(plaintext: string): string {
@@ -36,6 +44,7 @@ export function decryptSecret(payload: string | null | undefined): string {
 export function redactSecrets(input: string): string {
   return input
     .replace(/\b(AKIA|ASIA)[0-9A-Z]{16}\b/g, '$1****************')
-    .replace(/\b(ghp_|github_pat_|sk_live_|sk-[a-zA-Z0-9]{10,})[A-Za-z0-9_\-]*/g, '$1[REDACTED]')
+    .replace(/\bAIza[0-9A-Za-z\-_]{30,}\b/g, 'AIza[REDACTED]')
+    .replace(/\b(ghp_|github_pat_|sk_live_|sk_test_|sk-ant-|sk-proj-|sk-[a-zA-Z0-9]{10,})[A-Za-z0-9_\-]*/g, '$1[REDACTED]')
     .replace(/Bearer\s+[A-Za-z0-9\-._~+/]+=*/gi, 'Bearer [REDACTED]');
 }

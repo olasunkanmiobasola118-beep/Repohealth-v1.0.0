@@ -19,6 +19,14 @@ interface FindingRow {
   status: string;
 }
 
+const ENGINE_LABELS: Record<string, string> = {
+  'secret-scanner': 'Secret Detection',
+  'static-ast': 'Security Analysis',
+  'osv-audit': 'Dependency Audit',
+  'complexity-analyzer': 'Code Quality',
+  'architecture-analyzer': 'Architecture',
+};
+
 function FindingsExplorer({
   title,
   categories,
@@ -82,14 +90,14 @@ function FindingsExplorer({
                 className={`px-3 py-1 rounded text-xs font-medium capitalize ${
                   sevFilter === sev
                     ? 'bg-white dark:bg-[#101014] text-[#17171C] dark:text-white border border-[#E8E8ED] dark:border-[#2B2B34]'
-                    : 'text-[#777783]'
+                    : 'text-[#777783] dark:text-[#9898A6]'
                 }`}
               >
                 {sev}
               </button>
             ))}
           </div>
-          <span className="text-xs font-mono text-[#777783] tabular-nums">{filtered.length} finding(s)</span>
+          <span className="text-xs font-mono text-[#777783] dark:text-[#9898A6] tabular-nums">{filtered.length} finding(s)</span>
         </div>
 
         {error ? (
@@ -100,17 +108,17 @@ function FindingsExplorer({
 
         <div className="border border-[#E8E8ED] dark:border-[#2B2B34] rounded-lg overflow-hidden">
           {loading ? (
-            <div className="p-8 text-center text-sm text-[#777783]">Loading findings...</div>
+            <div className="p-8 text-center text-sm text-[#777783] dark:text-[#9898A6]">Loading findings...</div>
           ) : filtered.length === 0 ? (
-            <div className="p-10 text-center text-sm text-[#777783]">{emptyText}</div>
+            <div className="p-10 text-center text-sm text-[#777783] dark:text-[#9898A6]">{emptyText}</div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
-                <thead className="bg-[#F8F8FA] dark:bg-[#19191F] border-b border-[#E8E8ED] dark:border-[#2B2B34] text-xs text-[#777783]">
+                <thead className="bg-[#F8F8FA] dark:bg-[#19191F] border-b border-[#E8E8ED] dark:border-[#2B2B34] text-xs text-[#777783] dark:text-[#9898A6]">
                   <tr>
                     <th className="py-3 px-4 font-semibold">Finding</th>
                     <th className="py-3 px-4 font-semibold">Severity</th>
-                    <th className="py-3 px-4 font-semibold">Scanner</th>
+                    <th className="py-3 px-4 font-semibold">Area</th>
                     <th className="py-3 px-4 font-semibold">Status</th>
                     <th className="py-3 px-4 font-semibold text-right">Actions</th>
                   </tr>
@@ -120,22 +128,22 @@ function FindingsExplorer({
                     <tr key={f.id} className="hover:bg-[#F8F8FA]/60 dark:hover:bg-[#19191F]/60">
                       <td className="py-3 px-4">
                         <div className="font-semibold">{f.title}</div>
-                        <div className="text-xs font-mono text-[#777783] mt-0.5">
-                          {f.repositoryName} · {f.filePath}:{f.lineStart} · {f.ruleId}
+                        <div className="text-xs font-mono text-[#777783] dark:text-[#9898A6] mt-0.5">
+                          {f.repositoryName} · {f.filePath}:{f.lineStart}
                         </div>
                       </td>
                       <td className="py-3 px-4"><SeverityLabel severity={f.severity} /></td>
-                      <td className="py-3 px-4 font-mono text-xs">{f.scannerEngine}</td>
+                      <td className="py-3 px-4 text-xs">{ENGINE_LABELS[f.scannerEngine] || f.category}</td>
                       <td className="py-3 px-4"><StatusLabel status={f.status} /></td>
                       <td className="py-3 px-4 text-right whitespace-nowrap space-x-3">
-                        <Link to={`/app/diagnosis?findingId=${f.id}`} className="text-xs font-semibold text-[#7656D6] hover:underline">
+                        <Link to={`/app/diagnosis?findingId=${f.id}`} className="text-xs font-semibold text-[#165B43] dark:text-[#34D399] hover:underline">
                           AI Doctor
                         </Link>
                         {f.status === 'open' || f.status === 'dismissed' ? (
                           <button
                             type="button"
                             onClick={() => toggleDismiss(f)}
-                            className="text-xs text-[#777783] hover:text-[#17171C] dark:hover:text-white"
+                            className="text-xs text-[#777783] dark:text-[#9898A6] hover:text-[#17171C] dark:hover:text-white"
                           >
                             {f.status === 'dismissed' ? 'Reopen' : 'Dismiss'}
                           </button>

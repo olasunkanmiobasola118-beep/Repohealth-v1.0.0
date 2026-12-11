@@ -22,15 +22,22 @@ export function DependenciesPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    let active = true;
     apiFetch<{ dependencies: DepItem[] }>('/api/dependencies')
       .then((res) => {
+        if (!active) return;
         setDeps(res.dependencies);
         setError(null);
       })
       .catch((err) => {
-        setError(err instanceof Error ? err.message : 'Failed to load dependencies.');
+        if (active) setError(err instanceof Error ? err.message : 'Failed to load dependencies.');
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [apiFetch]);
 
   const filtered = deps.filter((d) =>
@@ -51,7 +58,7 @@ export function DependenciesPage() {
               type="button"
               onClick={() => setFilter('all')}
               className={`px-3 py-1 rounded text-xs font-medium ${
-                filter === 'all' ? 'bg-white dark:bg-[#101014] border border-[#E8E8ED] dark:border-[#2B2B34]' : 'text-[#777783]'
+                filter === 'all' ? 'bg-white dark:bg-[#101014] border border-[#E8E8ED] dark:border-[#2B2B34]' : 'text-[#777783] dark:text-[#9898A6]'
               }`}
             >
               All Packages ({deps.length})
@@ -60,7 +67,7 @@ export function DependenciesPage() {
               type="button"
               onClick={() => setFilter('vulnerable')}
               className={`px-3 py-1 rounded text-xs font-medium ${
-                filter === 'vulnerable' ? 'bg-white dark:bg-[#101014] border border-[#E8E8ED] dark:border-[#2B2B34]' : 'text-[#777783]'
+                filter === 'vulnerable' ? 'bg-white dark:bg-[#101014] border border-[#E8E8ED] dark:border-[#2B2B34]' : 'text-[#777783] dark:text-[#9898A6]'
               }`}
             >
               Advisories &amp; Warnings
@@ -70,13 +77,13 @@ export function DependenciesPage() {
 
         <div className="border border-[#E8E8ED] dark:border-[#2B2B34] rounded-lg overflow-hidden">
           {loading ? (
-            <div className="p-8 text-center text-sm text-[#777783]">Loading dependency inventory...</div>
+            <div className="p-8 text-center text-sm text-[#777783] dark:text-[#9898A6]">Loading dependency inventory...</div>
           ) : filtered.length === 0 ? (
-            <div className="p-10 text-center text-sm text-[#777783]">No dependencies match this filter.</div>
+            <div className="p-10 text-center text-sm text-[#777783] dark:text-[#9898A6]">No dependencies match this filter.</div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
-                <thead className="bg-[#F8F8FA] dark:bg-[#19191F] border-b border-[#E8E8ED] dark:border-[#2B2B34] text-xs text-[#777783]">
+                <thead className="bg-[#F8F8FA] dark:bg-[#19191F] border-b border-[#E8E8ED] dark:border-[#2B2B34] text-xs text-[#777783] dark:text-[#9898A6]">
                   <tr>
                     <th className="py-3 px-4 font-semibold">Package</th>
                     <th className="py-3 px-4 font-semibold">Version</th>

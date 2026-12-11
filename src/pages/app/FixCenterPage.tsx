@@ -58,7 +58,9 @@ export function FixCenterPage() {
     try {
       const res = await apiFetch<{ fixes: FixRecord[] }>('/api/fixes');
       setFixes(res.fixes);
-      setSelectedId((prev) => prev ?? res.fixes[0]?.id ?? null);
+      setSelectedId((prev) =>
+        prev && res.fixes.some((fx) => fx.id === prev) ? prev : (res.fixes[0]?.id ?? null)
+      );
     } catch (err) {
       setFeedback({ type: 'error', text: err instanceof Error ? err.message : 'Failed to load proposed fixes.' });
     } finally {
@@ -81,7 +83,7 @@ export function FixCenterPage() {
     load();
   }, [load]);
 
-  const selected = fixes.find((f) => f.id === selectedId) || null;
+  const selected = fixes.find((f) => f.id === selectedId) || fixes[0] || null;
 
   const handleApprove = async () => {
     if (!selected) return;
@@ -90,7 +92,7 @@ export function FixCenterPage() {
     try {
       await apiFetch(`/api/fixes/${selected.id}/approve`, { method: 'POST' });
       setConfirmApproveOpen(false);
-      setFeedback({ type: 'success', text: 'Patch approved. You can now run deterministic verification or open a GitHub Pull Request.' });
+      setFeedback({ type: 'success', text: 'Patch approved. You can now run verification checks or open a GitHub Pull Request.' });
       await load();
     } catch (err) {
       setFeedback({ type: 'error', text: err instanceof Error ? err.message : 'Approval failed.' });
@@ -156,11 +158,11 @@ export function FixCenterPage() {
   return (
     <AppShell title="AI Fix Center">
       {loading ? (
-        <div className="p-8 text-sm text-[#777783]">Loading proposed patches...</div>
+        <div className="p-8 text-sm text-[#777783] dark:text-[#9898A6]">Loading proposed patches...</div>
       ) : fixes.length === 0 ? (
         <div className="p-10 rounded-lg border border-[#E8E8ED] dark:border-[#2B2B34] text-center space-y-2">
           <p className="text-sm font-medium">No proposed fixes yet.</p>
-          <p className="text-xs text-[#777783]">
+          <p className="text-xs text-[#777783] dark:text-[#9898A6]">
             Open any finding in AI Diagnosis and click &ldquo;Propose Fix&rdquo; to inspect diffs and run verification checks here.
           </p>
         </div>
@@ -182,18 +184,17 @@ export function FixCenterPage() {
                   }}
                   className={`w-full text-left px-4 py-3 transition-colors ${
                     fx.id === selectedId
-                      ? 'bg-[#7656D6]/8 dark:bg-[#7656D6]/15'
+                      ? 'bg-[#1E7A5A]/8 dark:bg-[#1E7A5A]/15'
                       : 'hover:bg-[#F8F8FA] dark:hover:bg-[#19191F]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <StatusLabel status={fx.status} />
-                    <span className="font-mono text-[11px] text-[#777783]">#{fx.id}</span>
                   </div>
                   <div className="mt-1 text-sm font-medium truncate">
                     {fx.finding?.title || fx.filePath}
                   </div>
-                  <div className="mt-0.5 text-xs font-mono text-[#777783] truncate">
+                  <div className="mt-0.5 text-xs font-mono text-[#777783] dark:text-[#9898A6] truncate">
                     {fx.repository?.fullName} · {fx.filePath}
                   </div>
                 </button>
@@ -207,10 +208,8 @@ export function FixCenterPage() {
                 <div className="p-5 rounded-lg border border-[#E8E8ED] dark:border-[#2B2B34] bg-[#F8F8FA] dark:bg-[#19191F] space-y-4">
                   <div className="flex flex-wrap items-start justify-between gap-4">
                     <div>
-                      <div className="flex items-center gap-2 text-xs text-[#777783]">
+                      <div className="flex items-center gap-2 text-xs text-[#777783] dark:text-[#9898A6]">
                         <StatusLabel status={selected.status} />
-                        <span>·</span>
-                        <span className="font-mono">{selected.provider} / {selected.model}</span>
                       </div>
                       <h2 className="mt-1 font-display text-lg font-bold">
                         {selected.finding?.title || selected.filePath}
@@ -265,7 +264,7 @@ export function FixCenterPage() {
                       onClick={handleVerify}
                       className="glass-btn-secondary inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold"
                     >
-                      <ShieldCheck className="h-3.5 w-3.5 text-[#7656D6]" />
+                      <ShieldCheck className="h-3.5 w-3.5 text-[#165B43] dark:text-[#34D399]" />
                       <span>{busyAction === 'verify' ? 'Verifying...' : 'Run Verification Checks'}</span>
                     </button>
 
@@ -283,7 +282,7 @@ export function FixCenterPage() {
                   </div>
 
                   {confirmApproveOpen ? (
-                    <div className="p-4 rounded-md border border-[#7656D6] bg-white dark:bg-[#101014] space-y-3">
+                    <div className="p-4 rounded-md border border-[#1E7A5A] bg-white dark:bg-[#101014] space-y-3">
                       <div className="text-xs font-semibold">Confirm Human Approval</div>
                       <p className="text-xs text-[#555562] dark:text-[#9898A6]">
                         I have reviewed the diff for <code className="font-mono">{selected.filePath}</code> and approve this patch for verification and optional Pull Request submission.
@@ -309,7 +308,7 @@ export function FixCenterPage() {
                   ) : null}
 
                   {selected.prUrl ? (
-                    <div className="text-xs font-mono text-[#7656D6]">
+                    <div className="text-xs font-mono text-[#165B43] dark:text-[#34D399]">
                       PR #{selected.prNumber} on branch {selected.branchName} · {selected.prUrl}
                     </div>
                   ) : null}
@@ -334,7 +333,7 @@ export function FixCenterPage() {
                         )}
                         <span>Verification Report</span>
                       </div>
-                      <span className="font-mono text-xs text-[#777783]">
+                      <span className="font-mono text-xs text-[#777783] dark:text-[#9898A6]">
                         {new Date(selected.latestVerification.executedAt).toLocaleString()}
                       </span>
                     </div>
@@ -346,7 +345,7 @@ export function FixCenterPage() {
                         <div key={idx} className="px-3.5 py-2.5 flex items-start justify-between gap-4 text-xs">
                           <div>
                             <div className="font-semibold">{chk.name}</div>
-                            <div className="text-[#777783] mt-0.5">{chk.details}</div>
+                            <div className="text-[#777783] dark:text-[#9898A6] mt-0.5">{chk.details}</div>
                           </div>
                           <span
                             className={`font-mono uppercase font-semibold shrink-0 ${
@@ -354,7 +353,7 @@ export function FixCenterPage() {
                                 ? 'text-emerald-700 dark:text-emerald-400'
                                 : chk.status === 'failed'
                                   ? 'text-red-600 dark:text-red-400'
-                                  : 'text-[#777783]'
+                                  : 'text-[#777783] dark:text-[#9898A6]'
                             }`}
                           >
                             {chk.status}

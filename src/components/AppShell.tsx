@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import gsap from 'gsap';
 import {
-  Activity,
   BarChart3,
   Bell,
   Bot,
@@ -29,6 +28,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
+import { RepoHealthLogo } from './landing/RepoHealthLogo';
 
 const NAV_GROUPS = [
   {
@@ -98,9 +98,8 @@ export function AppShell({ title, children }: { title: string; children: ReactNo
   const sidebarContent = (
     <div className="flex flex-col h-full bg-[#F8F8FA] dark:bg-[#19191F] border-r border-[#E8E8ED] dark:border-[#2B2B34]">
       <div className="h-14 px-5 flex items-center justify-between border-b border-[#E8E8ED] dark:border-[#2B2B34]">
-        <Link to="/app/dashboard" className="flex items-center gap-2.5 text-[#17171C] dark:text-[#F4F4F6] font-display font-bold text-base tracking-tight whitespace-nowrap">
-          <Activity className="h-4 w-4 text-[#7656D6]" aria-hidden="true" />
-          <span>Repo Health</span>
+        <Link to="/app/dashboard" className="whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#1E7A5A] rounded">
+          <RepoHealthLogo inverted={theme === 'dark'} size="sm" />
         </Link>
         <button
           type="button"
@@ -137,11 +136,11 @@ export function AppShell({ title, children }: { title: string; children: ReactNo
                       }`}
                     >
                       <span className="flex items-center gap-2.5 truncate">
-                        <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-[#7656D6]' : ''}`} aria-hidden="true" />
+                        <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-[#1E7A5A] dark:text-[#34D399]' : ''}`} aria-hidden="true" />
                         <span className="truncate">{item.label}</span>
                       </span>
                       {badge ? (
-                        <span className="text-[11px] font-mono tabular-nums text-[#7656D6] dark:text-[#A58DF5]">
+                        <span className="text-[11px] font-mono tabular-nums text-[#165B43] dark:text-[#34D399]">
                           {badge}
                         </span>
                       ) : null}
@@ -168,7 +167,7 @@ export function AppShell({ title, children }: { title: string; children: ReactNo
                   }`}
                 >
                   <span className="flex items-center gap-2.5 truncate">
-                    <Shield className={`h-4 w-4 shrink-0 ${pathname === '/app/admin/metrics' ? 'text-[#7656D6]' : ''}`} aria-hidden="true" />
+                    <Shield className={`h-4 w-4 shrink-0 ${pathname === '/app/admin/metrics' ? 'text-[#1E7A5A] dark:text-[#34D399]' : ''}`} aria-hidden="true" />
                     <span className="truncate">Admin Metrics</span>
                   </span>
                 </Link>

@@ -11,13 +11,18 @@ export interface SessionTokenPayload {
   exp: number;
 }
 
+let ephemeralSigningKey: string | null = null;
+
 function getSigningKey(): string {
-  return (
-    process.env.SESSION_SECRET ||
-    process.env.ENCRYPTION_SECRET ||
-    process.env.GEMINI_API_KEY ||
-    'repo-health-session-signing-key-v1'
-  );
+  if (process.env.SESSION_SECRET) return process.env.SESSION_SECRET;
+  const baseSecret = process.env.ENCRYPTION_SECRET || process.env.GEMINI_API_KEY;
+  if (baseSecret) {
+    return crypto.createHmac('sha256', baseSecret).update('repo-health:session-signing-v1').digest('hex');
+  }
+  if (!ephemeralSigningKey) {
+    ephemeralSigningKey = crypto.randomBytes(32).toString('hex');
+  }
+  return ephemeralSigningKey;
 }
 
 export function normalizeEmail(email: string): string {

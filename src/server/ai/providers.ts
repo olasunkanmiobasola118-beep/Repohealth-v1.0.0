@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { db } from '../../db/index.ts';
 import { aiProviders } from '../../db/schema.ts';
 import { decryptSecret, redactSecrets } from '../crypto.ts';
+import { assertSafeExternalUrl } from '../url-guard.ts';
 
 export type SupportedProviderKey = 'gemini' | 'gemma' | 'deepseek' | 'openai_compatible';
 
@@ -17,17 +18,17 @@ export interface ProviderModelCatalogItem {
 export const MODEL_CATALOG: ProviderModelCatalogItem[] = [
   {
     providerKey: 'gemini',
-    modelId: 'gemini-3.1-flash-lite',
-    label: 'Gemini 3.1 Flash Lite',
-    tier: 'standard',
-    notes: 'Fast low-latency diagnosis, patch generation, and repository chat via platform GEMINI_API_KEY.',
-  },
-  {
-    providerKey: 'gemini',
     modelId: 'gemini-4-hydrogen',
     label: 'Gemini 4 Hydrogen',
     tier: 'standard',
-    notes: 'Balanced Gemini 4 reasoning & code diagnosis via platform GEMINI_API_KEY.',
+    notes: 'Balanced Gemini 4 reasoning & code diagnosis included with your workspace.',
+  },
+  {
+    providerKey: 'gemini',
+    modelId: 'gemini-3.5-flash-lite',
+    label: 'Gemini 3.5 Flash Lite',
+    tier: 'standard',
+    notes: 'Fast low-latency diagnosis, patch generation, and repository chat included with your workspace.',
   },
   {
     providerKey: 'gemini',
@@ -90,13 +91,13 @@ export const MODEL_CATALOG: ProviderModelCatalogItem[] = [
 function getGeminiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
-    throw new Error('GEMINI_API_KEY is not configured in environment secrets.');
+    throw new Error('Default AI service is not configured for this workspace.');
   }
   return new GoogleGenAI({
     apiKey,
     httpOptions: {
       headers: {
-        'User-Agent': 'repo-health/1.0',
+        'User-Agent': 'aistudio-build',
       },
     },
   });
@@ -195,6 +196,42 @@ function extractJsonObject<T>(raw: string): T {
   }
 }
 
+function normalizeDiagnosisOutput(raw: Partial<DiagnosisOutput>): DiagnosisOutput {
+  const rootCause = typeof raw.rootCause === 'string' ? raw.rootCause.trim() : '';
+  const explanation = typeof raw.explanation === 'string' ? raw.explanation.trim() : '';
+  const whyItMatters = typeof raw.whyItMatters === 'string' ? raw.whyItMatters.trim() : '';
+  const recommendedSolution =
+    typeof raw.recommendedSolution === 'string' ? raw.recommendedSolution.trim() : '';
+  const verificationRequirements =
+    typeof raw.verificationRequirements === 'string' ? raw.verificationRequirements.trim() : '';
+  if (!rootCause || !explanation || !recommendedSolution) {
+    throw new Error('AI provider returned an incomplete diagnosis. Please try again.');
+  }
+  return {
+    rootCause,
+    explanation,
+    whyItMatters: whyItMatters || 'Addresses the underlying vulnerability or maintainability risk.',
+    recommendedSolution,
+    verificationRequirements: verificationRequirements || 'Re-run static scan and unit tests after patching.',
+    evidenceRefs: Array.isArray(raw.evidenceRefs)
+      ? raw.evidenceRefs.map((item) => String(item)).filter(Boolean)
+      : [],
+    confidenceNote: typeof raw.confidenceNote === 'string' ? raw.confidenceNote.trim() : '',
+  };
+}
+
+function normalizeFixOutput(raw: Partial<FixOutput>): FixOutput {
+  const proposedCode = typeof raw.proposedCode === 'string' ? raw.proposedCode : '';
+  const rationale = typeof raw.rationale === 'string' ? raw.rationale.trim() : '';
+  if (!proposedCode.trim()) {
+    throw new Error('AI provider did not return updated code for this patch.');
+  }
+  return {
+    proposedCode,
+    rationale: rationale || 'Applied targeted remediation for the reported finding.',
+  };
+}
+
 async function callOpenAICompatible(params: {
   baseUrl: string;
   apiKey: string;
@@ -204,7 +241,8 @@ async function callOpenAICompatible(params: {
   history?: Array<{ role: 'user' | 'assistant'; content: string }>;
   expectJson?: boolean;
 }): Promise<string> {
-  const endpoint = `${params.baseUrl.replace(/\/$/, '')}/chat/completions`;
+  const safeUrl = await assertSafeExternalUrl(params.baseUrl);
+  const endpoint = `${safeUrl.toString().replace(/\/$/, '')}/chat/completions`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 25000);
   try {
@@ -215,6 +253,7 @@ async function callOpenAICompatible(params: {
     ];
     const res = await fetch(endpoint, {
       method: 'POST',
+      redirect: 'manual',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${params.apiKey}`,
@@ -226,9 +265,12 @@ async function callOpenAICompatible(params: {
       }),
       signal: controller.signal,
     });
+    if (res.status >= 300 && res.status < 400) {
+      throw new Error(`Provider ${params.model} attempted an HTTP redirect (${res.status}), which is blocked for security.`);
+    }
     if (!res.ok) {
-      const errText = await res.text();
-      throw new Error(`Provider ${params.model} returned HTTP ${res.status}: ${errText.slice(0, 180)}`);
+      await res.text().catch(() => '');
+      throw new Error(`Provider ${params.model} returned HTTP ${res.status}.`);
     }
     const json = (await res.json()) as {
       choices?: Array<{ message?: { content?: string } }>;
@@ -246,12 +288,12 @@ export async function testAiProviderConnection(params: {
 }): Promise<{ ok: boolean; message: string; latencyMs: number }> {
   const started = Date.now();
   const config = await resolveProviderConfig(params.workspaceId, params.providerKey);
-  const model = params.model || config?.defaultModel || 'gemini-3.1-flash-lite';
+  const model = params.model || config?.defaultModel || 'gemini-4-hydrogen';
 
   try {
     if (params.providerKey === 'gemini') {
       const ai = getGeminiClient();
-      const supportsThinkingLevel = model.startsWith('gemini-4') || model.startsWith('gemini-3');
+      const supportsThinkingLevel = model.startsWith('gemini-4');
       const resp = await withGeminiRetry(() =>
         ai.models.generateContent({
           model,
@@ -343,7 +385,7 @@ export async function generateStructuredDiagnosis(params: {
   if (params.providerKey === 'gemini') {
     const ai = getGeminiClient();
     const modelName = params.model || 'gemini-4-hydrogen';
-    const supportsThinkingLevel = modelName.startsWith('gemini-4') || modelName.startsWith('gemini-3');
+    const supportsThinkingLevel = modelName.startsWith('gemini-4');
     const response = await withGeminiRetry(() =>
       ai.models.generateContent({
         model: modelName,
@@ -376,8 +418,7 @@ export async function generateStructuredDiagnosis(params: {
         },
       })
     );
-    const parsed = JSON.parse((response.text || '{}').trim()) as DiagnosisOutput;
-    return parsed;
+    return normalizeDiagnosisOutput(extractJsonObject<Partial<DiagnosisOutput>>(response.text || ''));
   }
 
   const config = await resolveProviderConfig(params.workspaceId, params.providerKey);
@@ -402,7 +443,7 @@ export async function generateStructuredDiagnosis(params: {
     userPrompt: prompt,
     expectJson: true,
   });
-  return extractJsonObject<DiagnosisOutput>(raw);
+  return normalizeDiagnosisOutput(extractJsonObject<Partial<DiagnosisOutput>>(raw));
 }
 
 export async function generateStructuredFix(params: {
@@ -430,7 +471,7 @@ export async function generateStructuredFix(params: {
   if (params.providerKey === 'gemini') {
     const ai = getGeminiClient();
     const modelName = params.model || 'gemini-4-hydrogen';
-    const supportsThinkingLevel = modelName.startsWith('gemini-4') || modelName.startsWith('gemini-3');
+    const supportsThinkingLevel = modelName.startsWith('gemini-4');
     const response = await withGeminiRetry(() =>
       ai.models.generateContent({
         model: modelName,
@@ -450,7 +491,7 @@ export async function generateStructuredFix(params: {
         },
       })
     );
-    return JSON.parse((response.text || '{}').trim()) as FixOutput;
+    return normalizeFixOutput(extractJsonObject<Partial<FixOutput>>(response.text || ''));
   }
 
   const config = await resolveProviderConfig(params.workspaceId, params.providerKey);
@@ -475,7 +516,7 @@ export async function generateStructuredFix(params: {
     userPrompt: prompt,
     expectJson: true,
   });
-  return extractJsonObject<FixOutput>(raw);
+  return normalizeFixOutput(extractJsonObject<Partial<FixOutput>>(raw));
 }
 
 export async function runRepositoryAssistantTurn(params: {
@@ -513,8 +554,8 @@ export async function runRepositoryAssistantTurn(params: {
       ? `${transcript}\nDeveloper: ${params.question}`
       : params.question;
 
-    const activeModel = params.model || 'gemini-3.1-flash-lite';
-    const supportsThinkingLevel = activeModel.startsWith('gemini-4') || activeModel.startsWith('gemini-3');
+    const activeModel = params.model || 'gemini-4-hydrogen';
+    const supportsThinkingLevel = activeModel.startsWith('gemini-4');
     const response = await withGeminiRetry(() =>
       ai.models.generateContent({
         model: activeModel,

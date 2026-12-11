@@ -3,26 +3,41 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Repo Health — AI-Powered Repository Intelligence</title>
+    <title>RepoHealth — Intelligent Repository Analysis</title>
     <meta name="author" content="Olasunkanmi Obasola" />
-    <meta name="description" content="Repo Health analyzes your repositories, uncovers security and code quality issues, and uses AI to help you understand and resolve them." />
-    <meta property="og:title" content="Repo Health — AI-Powered Repository Intelligence" />
-    <meta property="og:description" content="Find problems. Understand their causes. Fix them with confidence." />
+    <meta name="description" content="Understand your repository, uncover hidden problems, identify security risks, and get intelligent recommendations to keep your code healthy." />
+    <meta property="og:title" content="RepoHealth — Intelligent Repository Analysis" />
+    <meta property="og:description" content="Understand your repository, uncover hidden problems, identify security risks, and get intelligent recommendations to keep your code healthy." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
-    <link
-      rel="icon"
-      type="image/svg+xml"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Crect x='2' y='2' width='20' height='20' rx='5' fill='%23111116'/%3E%3Cpath d='M5.5 12h3.2l2-4.5 2.6 9 2-4.5h3.2' stroke='%237656D6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"
-    />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Crect width='120' height='120' rx='28' fill='%230D1420'/%3E%3Cg transform='translate(0, 10)' fill='none' stroke-width='9.5' stroke-linecap='butt' stroke-linejoin='miter'%3E%3Cpath d='M 30 31 L 11 50 L 30 69' stroke='%23FFFFFF'/%3E%3Cpath d='M 90 31 L 109 50 L 90 69' stroke='%23FFFFFF'/%3E%3Cpath d='M 39 42 L 39 28 L 60 15 L 81 28 L 81 42' stroke='%23FFFFFF'/%3E%3Cpath d='M 39 58 L 39 72 L 60 85 L 81 72 L 81 58' stroke='%23FFFFFF'/%3E%3Cpath d='M 42 48 L 60 65 L 78 48' stroke='%232E8B68'/%3E%3C/g%3E%3C/svg%3E" />
+    <link rel="apple-touch-icon" href="/assets/repo-health-icon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=Inter:wght@400;500;600&family=JetBrains+Mono:ital,wght@0,400;0,500;1,400&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400;1,6..72,500&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
+    <script>
+      (function () {
+        try {
+          var stored = localStorage.getItem('repohealth-theme');
+          var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var theme = stored === 'light' || stored === 'dark' ? stored : (prefersDark ? 'dark' : 'light');
+          document.documentElement.setAttribute('data-theme', theme);
+          if (theme === 'dark') {
+            document.documentElement.classList.add('dark');
+          } else {
+            document.documentElement.classList.remove('dark');
+          }
+          document.documentElement.style.colorScheme = theme;
+        } catch (e) {
+          document.documentElement.setAttribute('data-theme', 'light');
+        }
+      })();
+    </script>
   </head>
-  <body class="bg-white text-[#17171C] dark:bg-[#101014] dark:text-[#F4F4F6] antialiased">
+  <body class="bg-white text-[#0B1320] dark:bg-[#070C14] dark:text-[#F4F7FA] antialiased">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

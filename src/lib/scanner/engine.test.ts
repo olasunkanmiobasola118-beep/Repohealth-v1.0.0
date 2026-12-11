@@ -91,3 +91,51 @@ test('rescan reconciliation deduplicates fingerprints, preserves workflow status
   assert.equal(plan.inserts.length, 0);
   assert.deepEqual(plan.resolveIds, [3]);
 });
+
+test('scanner redacts secret_key assignments and resets complexity across single-line arrow callbacks', async () => {
+  const filler = Array.from({ length: 85 }, (_, idx) => `export const val${idx} = ${idx};`).join('\n');
+  const files = [
+    {
+      path: 'src/secrets.ts',
+      content: [
+        'export const secret_key = "super_sensitive_token_value";',
+        'export const list = [1, 2, 3].map((x) => { return x * 2; });',
+        filler,
+      ].join('\n'),
+    },
+    {
+      path: 'src/secrets.test.ts',
+      content: 'export const ok = true;',
+    },
+  ];
+
+  const result = await runDeterministicScan(files, { scanType: 'full' });
+  const secFinding = result.findings.find((f) => f.ruleId === 'SEC-HARDCODED-SECRET');
+  assert.ok(secFinding, 'Expected SEC-HARDCODED-SECRET finding');
+  assert.ok(!secFinding.codeExcerpt.includes('super_sensitive_token_value'), 'secret_key literal must be redacted');
+  assert.equal(
+    result.findings.some((f) => f.ruleId === 'QUAL-HIGH-COMPLEXITY'),
+    false,
+    'Single-line arrow callback must not trigger false maxFnLines complexity'
+  );
+});
+
+test('scanner resolves ESM .js relative imports to .ts modules and skips ARCH-NO-TESTS when rawFiles is empty', async () => {
+  const esmCycleFiles = [
+    { path: 'src/a.ts', content: "import { b } from './b.js';\nexport const a = () => b();\n" },
+    { path: 'src/b.ts', content: "import { a } from './a.js';\nexport const b = () => a();\n" },
+  ];
+  const esmRes = await runDeterministicScan(esmCycleFiles, {
+    scanType: 'custom',
+    enabledAnalyzers: ['architecture-analyzer'],
+  });
+  assert.equal(esmRes.architecture.edges.length, 2);
+  assert.equal(esmRes.architecture.circularDependencies.length > 0, true);
+  assert.ok(esmRes.findings.some((f) => f.ruleId === 'ARCH-CIRCULAR'));
+  assert.ok(esmRes.findings.some((f) => f.ruleId === 'ARCH-NO-TESTS'));
+
+  const emptyRes = await runDeterministicScan([], { scanType: 'full' });
+  assert.equal(emptyRes.findings.length, 0);
+  assert.equal(emptyRes.filesAnalyzed, 0);
+});
+

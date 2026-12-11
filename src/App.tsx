@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ReactNode } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { LandingPage } from './pages/public/LandingPage';
@@ -51,11 +51,25 @@ function ProtectedRoute({ children }: { children: ReactNode }) {
   return <Suspense fallback={<WorkspaceFallback />}>{children}</Suspense>;
 }
 
+function RouterWrapper({ children }: { children: ReactNode }) {
+  const hostname = typeof window !== 'undefined' ? window.location.hostname.trim().toLowerCase() : '';
+  const useHash =
+    import.meta.env.VITE_HASH_ROUTER === 'true' ||
+    hostname === 'github.io' ||
+    hostname.endsWith('.github.io');
+  if (useHash) {
+    return <HashRouter>{children}</HashRouter>;
+  }
+  const baseUrl = import.meta.env.BASE_URL;
+  const basename = baseUrl && baseUrl !== '/' && baseUrl !== './' ? baseUrl.replace(/\/$/, '') : undefined;
+  return <BrowserRouter basename={basename}>{children}</BrowserRouter>;
+}
+
 export default function App() {
   return (
     <ThemeProvider>
       <AuthProvider>
-        <BrowserRouter>
+        <RouterWrapper>
           <Routes>
             {/* Public Marketing & Auth Routes */}
             <Route path="/" element={<LandingPage />} />
@@ -99,7 +113,7 @@ export default function App() {
 
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
-        </BrowserRouter>
+        </RouterWrapper>
       </AuthProvider>
     </ThemeProvider>
   );

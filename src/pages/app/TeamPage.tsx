@@ -135,10 +135,11 @@ export function TeamPage() {
                   <select
                     aria-label={`Role for ${m.email}`}
                     value={m.role}
+                    disabled={m.role === 'owner'}
                     onChange={(e) => handleRoleChange(m.id, e.target.value)}
-                    className="px-2.5 py-1 rounded border border-[#E8E8ED] dark:border-[#2B2B34] bg-white dark:bg-[#101014] text-xs"
+                    className="px-2.5 py-1 rounded border border-[#E8E8ED] dark:border-[#2B2B34] bg-white dark:bg-[#101014] text-xs disabled:opacity-60"
                   >
-                    <option value="owner">Owner</option>
+                    {m.role === 'owner' ? <option value="owner">Owner</option> : null}
                     <option value="admin">Admin</option>
                     <option value="engineer">Engineer</option>
                     <option value="viewer">Viewer</option>
@@ -159,9 +160,9 @@ export function TeamPage() {
                 logs.map((l) => (
                   <div key={l.id} className="px-4 py-2.5 text-xs flex items-center justify-between gap-2">
                     <div>
-                      <span className="font-mono font-semibold">{l.action}</span>
-                      <span className="text-[#777783] ml-2">
-                        {l.resourceType} #{l.resourceId}
+                      <span className="font-medium capitalize">{l.action.replace('.', ' · ')}</span>
+                      <span className="text-[#777783] ml-2 capitalize">
+                        {l.resourceType.replace(/_/g, ' ')}
                       </span>
                     </div>
                     <span className="font-mono text-[#777783] tabular-nums shrink-0">

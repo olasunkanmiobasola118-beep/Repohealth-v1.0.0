@@ -41,7 +41,7 @@ const ANALYZERS = [
 ];
 
 export function ScannerPage() {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { apiFetch } = useAuth();
   const [repos, setRepos] = useState<RepoOption[]>([]);
   const [selectedRepoId, setSelectedRepoId] = useState<string>(searchParams.get('repoId') || '');
@@ -54,37 +54,77 @@ export function ScannerPage() {
 
   const initialRepoParam = searchParams.get('repoId') || '';
   const initialBranchParam = searchParams.get('branch') || '';
+  const initialScanParam = searchParams.get('scanId') || '';
 
   useEffect(() => {
+    let active = true;
     apiFetch<{ repositories: RepoOption[] }>('/api/repositories')
       .then((res) => {
+        if (!active) return;
         setRepos(res.repositories);
-        setSelectedRepoId((current) => {
-          const targetId = current || initialRepoParam || (res.repositories[0] ? String(res.repositories[0].id) : '');
-          const match = res.repositories.find((r) => String(r.id) === targetId);
-          if (match && !initialBranchParam) {
-            setBranch(match.defaultBranch);
-          }
-          return targetId;
-        });
+        const preferredRepo =
+          initialRepoParam || (res.repositories[0] ? String(res.repositories[0].id) : '');
+        setSelectedRepoId((current) => initialRepoParam || current || preferredRepo);
+        const match = res.repositories.find((r) => String(r.id) === (initialRepoParam || preferredRepo));
+        if (initialBranchParam) {
+          setBranch(initialBranchParam);
+        } else if (match) {
+          setBranch(match.defaultBranch);
+        }
       })
       .catch((err) => {
-        setError(err instanceof Error ? err.message : 'Failed to load repositories.');
+        if (active) setError(err instanceof Error ? err.message : 'Failed to load repositories.');
       });
+    return () => {
+      active = false;
+    };
   }, [apiFetch, initialRepoParam, initialBranchParam]);
 
   useEffect(() => {
-    if (!activeJob || (activeJob.status !== 'queued' && activeJob.status !== 'running')) return;
+    let active = true;
+    if (initialScanParam) {
+      apiFetch<{ scan: ScanJob }>(`/api/scans/${initialScanParam}`)
+        .then((res) => {
+          if (active && res.scan) setActiveJob(res.scan);
+        })
+        .catch(() => {
+          // ignore invalid scanId param
+        });
+    } else {
+      apiFetch<{ scans: ScanJob[] }>('/api/scans')
+        .then((res) => {
+          if (!active) return;
+          const runningOrRecent = res.scans.find(
+            (s) => s.status === 'queued' || s.status === 'running'
+          );
+          if (runningOrRecent) {
+            setActiveJob((prev) => prev || runningOrRecent);
+          }
+        })
+        .catch(() => {
+          // ignore background restore failure
+        });
+    }
+    return () => {
+      active = false;
+    };
+  }, [apiFetch, initialScanParam]);
+
+  const activeJobId = activeJob?.id ?? null;
+  const activeJobStatus = activeJob?.status ?? null;
+
+  useEffect(() => {
+    if (!activeJobId || (activeJobStatus !== 'queued' && activeJobStatus !== 'running')) return;
     const timer = setInterval(async () => {
       try {
-        const res = await apiFetch<{ scan: ScanJob }>(`/api/scans/${activeJob.id}`);
+        const res = await apiFetch<{ scan: ScanJob }>(`/api/scans/${activeJobId}`);
         setActiveJob(res.scan);
       } catch {
         // ignore transient poll error
       }
     }, 900);
     return () => clearInterval(timer);
-  }, [activeJob, apiFetch]);
+  }, [activeJobId, activeJobStatus, apiFetch]);
 
   const toggleAnalyzer = (id: string) => {
     setEnabledAnalyzers((prev) =>
@@ -96,6 +136,10 @@ export function ScannerPage() {
     e.preventDefault();
     if (!selectedRepoId) {
       setError('Please select a repository first.');
+      return;
+    }
+    if (scanType === 'custom' && enabledAnalyzers.length === 0) {
+      setError('Select at least one analyzer for a custom scan.');
       return;
     }
     setSubmitting(true);
@@ -111,6 +155,14 @@ export function ScannerPage() {
         }),
       });
       setActiveJob(res.scanJob);
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.set('scanId', String(res.scanJob.id));
+          return next;
+        },
+        { replace: true }
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to start scan.');
     } finally {
@@ -126,9 +178,9 @@ export function ScannerPage() {
           className="lg:col-span-2 p-6 rounded-lg border border-[#E8E8ED] dark:border-[#2B2B34] bg-[#F8F8FA] dark:bg-[#19191F] space-y-5"
         >
           <div>
-            <h2 className="font-display text-base font-semibold">Configure Deterministic Scan</h2>
+            <h2 className="font-display text-base font-semibold">Configure Scan</h2>
             <p className="text-xs text-[#777783] dark:text-[#9898A6] mt-0.5">
-              Select target repository, branch, and scanning scope. Execution runs asynchronously in the background.
+              Select a target repository, branch, and scan profile to begin.
             </p>
           </div>
 
@@ -139,6 +191,7 @@ export function ScannerPage() {
                 id="scan-repo"
                 value={selectedRepoId}
                 onChange={(e) => {
+                  setError(null);
                   setSelectedRepoId(e.target.value);
                   const found = repos.find((r) => String(r.id) === e.target.value);
                   if (found) setBranch(found.defaultBranch);
@@ -181,10 +234,13 @@ export function ScannerPage() {
                 <button
                   key={profile.id}
                   type="button"
-                  onClick={() => setScanType(profile.id)}
+                  onClick={() => {
+                    setError(null);
+                    setScanType(profile.id);
+                  }}
                   className={`px-3 py-2 rounded-md text-xs font-medium border text-left transition-colors ${
                     scanType === profile.id
-                      ? 'border-[#7656D6] bg-white dark:bg-[#101014] text-[#7656D6] font-semibold'
+                      ? 'border-[#1E7A5A] bg-white dark:bg-[#101014] text-[#165B43] dark:text-[#34D399] font-semibold'
                       : 'border-[#E8E8ED] dark:border-[#2B2B34] bg-white/60 dark:bg-[#101014]/60 text-[#555562] dark:text-[#9898A6]'
                   }`}
                 >
@@ -220,7 +276,7 @@ export function ScannerPage() {
           {repos.length === 0 ? (
             <div className="p-3 rounded-md border border-[#E8E8ED] dark:border-[#2B2B34] bg-white dark:bg-[#101014] text-xs text-[#555562] dark:text-[#9898A6] flex items-center justify-between gap-3">
               <span>No repositories imported in this workspace yet.</span>
-              <Link to="/app/repositories" className="font-semibold text-[#7656D6] hover:underline whitespace-nowrap">
+              <Link to="/app/repositories" className="font-semibold text-[#165B43] dark:text-[#34D399] hover:underline whitespace-nowrap">
                 Import Repository →
               </Link>
             </div>
@@ -236,16 +292,16 @@ export function ScannerPage() {
           </button>
         </form>
 
-        {/* Live Scan Status Panel */}
+        {/* Scan Status Panel */}
         <div className="p-6 rounded-lg border border-[#E8E8ED] dark:border-[#2B2B34] bg-white dark:bg-[#101014] space-y-5">
           <div className="flex items-center gap-2">
-            <ScanSearch className="h-4 w-4 text-[#7656D6]" aria-hidden="true" />
-            <h2 className="font-display text-base font-semibold">Live Execution Status</h2>
+            <ScanSearch className="h-4 w-4 text-[#165B43] dark:text-[#34D399]" aria-hidden="true" />
+            <h2 className="font-display text-base font-semibold">Scan Status</h2>
           </div>
 
           {!activeJob ? (
             <p className="text-sm text-[#777783] dark:text-[#9898A6]">
-              Start a scan job on the left to observe live pipeline stages, file counts, skipped checks, and resulting health score.
+              Start a scan on the left to track progress, analyzed files, and your repository&apos;s health score.
             </p>
           ) : (
             <div className="space-y-4 text-sm">
@@ -257,7 +313,7 @@ export function ScannerPage() {
                 <div className="h-2 rounded-full bg-[#E8E8ED] dark:bg-[#2B2B34] overflow-hidden">
                   <div
                     className={`h-full transition-all duration-300 ${
-                      activeJob.status === 'failed' ? 'bg-red-600' : 'bg-[#7656D6]'
+                      activeJob.status === 'failed' ? 'bg-red-600' : 'bg-[#1E7A5A]'
                     }`}
                     style={{ width: `${activeJob.progressPct}%` }}
                   />
@@ -266,19 +322,19 @@ export function ScannerPage() {
 
               <dl className="space-y-2 text-xs border-t border-[#E8E8ED] dark:border-[#2B2B34] pt-4">
                 <div className="flex justify-between">
-                  <dt className="text-[#777783]">Status</dt>
-                  <dd className="font-mono font-semibold uppercase">{activeJob.status}</dd>
+                  <dt className="text-[#777783] dark:text-[#9898A6]">Status</dt>
+                  <dd className="font-semibold capitalize">{activeJob.status}</dd>
                 </div>
                 <div className="flex justify-between">
-                  <dt className="text-[#777783]">Files Analyzed</dt>
+                  <dt className="text-[#777783] dark:text-[#9898A6]">Files Analyzed</dt>
                   <dd className="font-mono tabular-nums">{activeJob.filesAnalyzed} / {activeJob.totalFiles}</dd>
                 </div>
                 <div className="flex justify-between">
-                  <dt className="text-[#777783]">Findings Discovered</dt>
+                  <dt className="text-[#777783] dark:text-[#9898A6]">Findings Discovered</dt>
                   <dd className="font-mono tabular-nums">{activeJob.findingsCount}</dd>
                 </div>
                 <div className="flex justify-between">
-                  <dt className="text-[#777783]">Health Score</dt>
+                  <dt className="text-[#777783] dark:text-[#9898A6]">Health Score</dt>
                   <dd className="font-mono font-semibold tabular-nums">
                     {activeJob.healthScore !== null ? `${activeJob.healthScore}/100` : 'Pending'}
                   </dd>
@@ -286,17 +342,8 @@ export function ScannerPage() {
               </dl>
 
               {activeJob.errorMessage ? (
-                <div role="alert" className="p-3 rounded border border-red-300 text-xs text-red-600">
+                <div role="alert" className="p-3 rounded border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/30 text-xs text-red-700 dark:text-red-300">
                   {activeJob.errorMessage}
-                </div>
-              ) : null}
-
-              {activeJob.skippedChecksJson?.length ? (
-                <div className="p-3 rounded bg-[#F8F8FA] dark:bg-[#19191F] text-xs text-[#777783]">
-                  <div className="font-semibold text-[#17171C] dark:text-[#F4F4F6] mb-1">Skipped / Notes</div>
-                  {activeJob.skippedChecksJson.map((s, idx) => (
-                    <div key={idx}>{s}</div>
-                  ))}
                 </div>
               ) : null}
 
@@ -304,18 +351,18 @@ export function ScannerPage() {
                 <div className="pt-2 space-y-2">
                   <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
                     <CheckCircle2 className="h-4 w-4" />
-                    <span>Scan persisted to PostgreSQL</span>
+                    <span>Scan complete</span>
                   </div>
                   <div className="flex items-center gap-3">
                     <Link
                       to={`/app/repositories/${activeJob.repositoryId}`}
-                      className="text-xs font-semibold text-[#7656D6] hover:underline"
+                      className="text-xs font-semibold text-[#165B43] dark:text-[#34D399] hover:underline"
                     >
                       View Findings
                     </Link>
                     <Link
                       to="/app/diagnosis"
-                      className="text-xs font-semibold text-[#7656D6] hover:underline"
+                      className="text-xs font-semibold text-[#165B43] dark:text-[#34D399] hover:underline"
                     >
                       Open AI Doctor
                     </Link>

@@ -17,18 +17,20 @@ export class FirestoreErrorBoundary extends Component<Props, State> {
   };
 
   static getDerivedStateFromError(error: Error): State {
-    let readable = error.message || 'An unexpected Firestore error occurred.';
+    let readable = 'Unable to load workspace data. Please try again.';
     try {
       const parsed = JSON.parse(error.message) as {
         error?: string;
-        operationType?: string;
-        path?: string | null;
       };
-      if (parsed && parsed.error) {
-        readable = `${parsed.error}${parsed.path ? ` (${parsed.operationType || 'read'} on ${parsed.path})` : ''}`;
+      if (parsed && parsed.error && !/firestore|firebase|collection|document|permission_denied/i.test(parsed.error)) {
+        readable = parsed.error;
+      } else if (/permission|denied|unauthorized/i.test(error.message)) {
+        readable = 'You do not have permission to view this section.';
       }
     } catch {
-      // Non-JSON error message
+      if (/permission|denied|unauthorized/i.test(error.message)) {
+        readable = 'You do not have permission to view this section.';
+      }
     }
     return { hasError: true, message: readable };
   }
@@ -46,9 +48,9 @@ export class FirestoreErrorBoundary extends Component<Props, State> {
         >
           <div className="flex items-center gap-2 text-red-700 dark:text-red-300 font-display text-sm font-semibold">
             <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Firestore Access Error</span>
+            <span>Access Error</span>
           </div>
-          <p className="text-xs text-red-700 dark:text-red-300 font-mono break-all">
+          <p className="text-xs text-red-700 dark:text-red-300">
             {this.state.message}
           </p>
           <button

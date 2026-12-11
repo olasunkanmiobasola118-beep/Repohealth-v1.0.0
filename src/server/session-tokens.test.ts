@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -50,4 +51,21 @@ test('signSessionToken and verifySessionToken issue, verify, and reject tampered
     -1000
   );
   assert.equal(verifySessionToken(expired), null);
+
+  // Forged token signed with legacy static fallback string must be rejected
+  const forgedPayload = Buffer.from(
+    JSON.stringify({
+      uid: 'local:attacker@example.com',
+      email: 'attacker@example.com',
+      name: 'Attacker',
+      iat: Date.now(),
+      exp: Date.now() + 60_000,
+    }),
+    'utf8'
+  ).toString('base64url');
+  const forgedSig = crypto
+    .createHmac('sha256', 'repo-health-session-signing-key-v1')
+    .update(forgedPayload)
+    .digest('base64url');
+  assert.equal(verifySessionToken(`rh_sess.${forgedPayload}.${forgedSig}`), null);
 });

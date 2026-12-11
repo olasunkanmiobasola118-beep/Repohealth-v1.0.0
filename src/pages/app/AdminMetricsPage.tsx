@@ -51,7 +51,7 @@ function toMillis(ts: unknown): number {
 }
 
 export function AdminMetricsPage() {
-  const { firebaseUser, isAdmin, signInWithGoogle, session } = useAuth();
+  const { firebaseUser, isAdmin, signInWithGoogle, session, authError, googleAuthAvailable, googleAuthDomainNotice } = useAuth();
   const [users, setUsers] = useState<UserMetricRecord[]>([]);
   const [dailyCounts, setDailyCounts] = useState<Record<string, number>>({});
   const [admins, setAdmins] = useState<AdminDoc[]>([]);
@@ -190,7 +190,7 @@ export function AdminMetricsPage() {
     setAdminActionMsg(null);
     try {
       await recordUserActivityHeartbeat(firebaseUser, true);
-      setAdminActionMsg({ type: 'success', text: 'Synced your live Firestore heartbeat.' });
+      setAdminActionMsg({ type: 'success', text: 'Synced your activity status.' });
     } catch (err) {
       setAdminActionMsg({
         type: 'error',
@@ -229,7 +229,7 @@ export function AdminMetricsPage() {
       });
       setNewAdminUid('');
       setNewAdminEmail('');
-      setAdminActionMsg({ type: 'success', text: `Granted Firestore admin access to ${cleanEmail}.` });
+      setAdminActionMsg({ type: 'success', text: `Granted admin access to ${cleanEmail}.` });
     } catch (err) {
       try {
         handleFirestoreError(err, OperationType.WRITE, path);
@@ -292,7 +292,7 @@ export function AdminMetricsPage() {
             Admin Access Required
           </h2>
           <p className="text-sm text-[#555562] dark:text-[#9898A6]">
-            Real-time registration and daily active user telemetry in Firestore is restricted to verified workspace administrators.
+            Real-time registration and daily active user metrics are restricted to verified workspace administrators.
           </p>
           <p className="text-xs font-mono text-[#777783]">
             Signed in as: {session?.user.email || 'Unknown user'}
@@ -306,20 +306,31 @@ export function AdminMetricsPage() {
     return (
       <AppShell title="Admin Metrics">
         <div className="max-w-xl mx-auto mt-10 p-8 rounded-lg border border-[#E8E8ED] dark:border-[#2B2B34] bg-[#F8F8FA] dark:bg-[#19191F] space-y-4 text-center">
-          <Shield className="h-8 w-8 mx-auto text-[#7656D6]" aria-hidden="true" />
+          <Shield className="h-8 w-8 mx-auto text-[#165B43] dark:text-[#34D399]" aria-hidden="true" />
           <h2 className="font-display text-lg font-bold">
             Verify Admin Session with Google
           </h2>
           <p className="text-sm text-[#555562] dark:text-[#9898A6]">
-            Firestore security rules require a verified Firebase Authentication token to stream live collections (<code className="font-mono text-xs">userMetrics</code> &amp; <code className="font-mono text-xs">dailyActivity</code>).
+            Administrator access requires a verified Google sign-in session to view live user metrics.
           </p>
-          <button
-            type="button"
-            onClick={() => signInWithGoogle()}
-            className="glass-btn-primary inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold"
-          >
-            Continue with Google
-          </button>
+          {authError ? (
+            <div role="alert" className="p-3 rounded-md border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/30 text-xs text-red-700 dark:text-red-300 text-left">
+              {authError}
+            </div>
+          ) : null}
+          {!googleAuthAvailable && googleAuthDomainNotice ? (
+            <div className="p-3 rounded-md border border-[#E8E8ED] dark:border-[#2B2B34] bg-white dark:bg-[#101014] text-xs text-[#555562] dark:text-[#9898A6] text-left">
+              {googleAuthDomainNotice}
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => signInWithGoogle()}
+              className="glass-btn-primary inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold"
+            >
+              Continue with Google
+            </button>
+          )}
         </div>
       </AppShell>
     );
@@ -332,7 +343,7 @@ export function AdminMetricsPage() {
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-2.5 text-xs text-[#555562] dark:text-[#9898A6]">
             <span className="inline-block h-2 w-2 rounded-full bg-emerald-500" aria-hidden="true" />
-            <span>Live Firestore listeners connected to <code className="font-mono">userMetrics</code> &amp; <code className="font-mono">dailyActivity</code></span>
+            <span>Live user metrics connected</span>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -388,7 +399,7 @@ export function AdminMetricsPage() {
 
           <div className="p-5 rounded-lg border border-[#E8E8ED] dark:border-[#2B2B34] bg-[#F8F8FA] dark:bg-[#19191F]">
             <div className="text-xs font-medium text-[#777783] dark:text-[#9898A6]">Daily Active Users (Today)</div>
-            <div className="mt-2 font-display text-3xl font-bold tabular-nums text-[#7656D6]">
+            <div className="mt-2 font-display text-3xl font-bold tabular-nums text-[#165B43] dark:text-[#34D399]">
               {loadingStream ? '—' : summary.dailyActiveToday}
             </div>
             <div className="mt-1 text-xs text-[#777783] dark:text-[#9898A6] tabular-nums">
@@ -423,11 +434,11 @@ export function AdminMetricsPage() {
             <div className="flex items-center justify-between gap-4">
               <div>
                 <div className="flex items-center gap-2">
-                  <Activity className="h-4 w-4 text-[#7656D6]" aria-hidden="true" />
+                  <Activity className="h-4 w-4 text-[#165B43] dark:text-[#34D399]" aria-hidden="true" />
                   <h2 className="font-display text-sm font-semibold">Daily Active Users (7-Day UTC Trend)</h2>
                 </div>
                 <p className="mt-1 text-xs text-[#777783] dark:text-[#9898A6]">
-                  Streamed live from <code className="font-mono">/dailyActivity/&#123;YYYY-MM-DD&#125;/users</code>
+                  Updated in real time across active user sessions
                 </p>
               </div>
             </div>
@@ -444,7 +455,7 @@ export function AdminMetricsPage() {
                     </span>
                     <div
                       className={`w-full max-w-[36px] rounded-t transition-all ${
-                        pt.activeCount > 0 ? 'bg-[#7656D6]' : 'bg-[#E8E8ED] dark:bg-[#2B2B34]'
+                        pt.activeCount > 0 ? 'bg-[#1E7A5A]' : 'bg-[#E8E8ED] dark:bg-[#2B2B34]'
                       }`}
                       style={{ height: `${heightPx}px` }}
                       title={`${pt.dateKey}: ${pt.activeCount} DAU, ${pt.newRegistrations} new`}
@@ -456,11 +467,11 @@ export function AdminMetricsPage() {
             </div>
           </div>
 
-          {/* Firestore Admin Allowlist */}
+          {/* Admin Allowlist */}
           <div className="border border-[#E8E8ED] dark:border-[#2B2B34] rounded-lg p-5 space-y-4">
             <div className="flex items-center gap-2">
-              <Shield className="h-4 w-4 text-[#7656D6]" aria-hidden="true" />
-              <h2 className="font-display text-sm font-semibold">Firestore Admins</h2>
+              <Shield className="h-4 w-4 text-[#165B43] dark:text-[#34D399]" aria-hidden="true" />
+              <h2 className="font-display text-sm font-semibold">Workspace Admins</h2>
             </div>
 
             <div className="text-xs p-2.5 rounded border border-[#E8E8ED] dark:border-[#2B2B34] bg-[#F8F8FA] dark:bg-[#19191F]">
@@ -524,9 +535,9 @@ export function AdminMetricsPage() {
         <div className="border border-[#E8E8ED] dark:border-[#2B2B34] rounded-lg overflow-hidden">
           <div className="px-5 py-3.5 bg-[#F8F8FA] dark:bg-[#19191F] border-b border-[#E8E8ED] dark:border-[#2B2B34] flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <Users className="h-4 w-4 text-[#7656D6]" aria-hidden="true" />
+              <Users className="h-4 w-4 text-[#165B43] dark:text-[#34D399]" aria-hidden="true" />
               <h2 className="font-display text-sm font-semibold">
-                Firestore Registered &amp; Active Users ({filteredUsers.length})
+                Registered &amp; Active Users ({filteredUsers.length})
               </h2>
             </div>
             <div className="relative w-full sm:w-64">
@@ -559,13 +570,13 @@ export function AdminMetricsPage() {
                 {loadingStream ? (
                   <tr>
                     <td colSpan={6} className="py-8 px-5 text-center text-[#777783]">
-                      Connecting to live Firestore stream...
+                      Loading active users...
                     </td>
                   </tr>
                 ) : filteredUsers.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="py-8 px-5 text-center text-[#777783]">
-                      No matching Firestore user records found yet.
+                      No matching user records found yet.
                     </td>
                   </tr>
                 ) : (

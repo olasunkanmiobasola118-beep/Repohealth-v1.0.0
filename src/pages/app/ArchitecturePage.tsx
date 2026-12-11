@@ -31,19 +31,27 @@ export function ArchitecturePage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    let active = true;
     setLoading(true);
     const qs = repoId ? `?repositoryId=${repoId}` : '';
     apiFetch<ArchitectureData>(`/api/architecture${qs}`)
       .then((res) => {
+        if (!active) return;
         setData(res);
         setError(null);
-        if (!repoId && res.selectedRepo) setRepoId(String(res.selectedRepo.id));
       })
       .catch((err) => {
-        setError(err instanceof Error ? err.message : 'Failed to load architecture graph.');
+        if (active) setError(err instanceof Error ? err.message : 'Failed to load architecture graph.');
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [apiFetch, repoId]);
+
+  const effectiveRepoId = repoId || (data?.selectedRepo ? String(data.selectedRepo.id) : '');
 
   const arch = data?.architecture;
   const nodes = arch?.nodes.slice(0, 16) || [];
@@ -74,7 +82,7 @@ export function ArchitecturePage() {
           </p>
           <select
             aria-label="Select repository for architecture view"
-            value={repoId}
+            value={effectiveRepoId}
             onChange={(e) => setRepoId(e.target.value)}
             className="px-3 py-2 rounded-md border border-[#E8E8ED] dark:border-[#2B2B34] bg-white dark:bg-[#101014] text-sm"
           >
@@ -101,46 +109,52 @@ export function ArchitecturePage() {
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               <div className="lg:col-span-2 border border-[#E8E8ED] dark:border-[#2B2B34] rounded-lg p-4 bg-[#F8F8FA] dark:bg-[#19191F]">
                 <div className="text-xs font-semibold mb-3">Module Import Graph</div>
-                <svg viewBox="0 0 720 420" className="w-full h-[360px] bg-white dark:bg-[#101014] rounded border border-[#E8E8ED] dark:border-[#2B2B34]">
-                  {edges.map((e, idx) => {
-                    const from = coords.get(e.source);
-                    const to = coords.get(e.target);
-                    if (!from || !to) return null;
-                    const isCyclic = cycleNodes.has(e.source) && cycleNodes.has(e.target);
-                    return (
-                      <line
-                        key={idx}
-                        x1={from.x}
-                        y1={from.y}
-                        x2={to.x}
-                        y2={to.y}
-                        stroke={isCyclic ? '#DC2626' : '#7656D6'}
-                        strokeOpacity={isCyclic ? 0.85 : 0.4}
-                        strokeWidth={isCyclic ? 2 : 1.2}
-                      />
-                    );
-                  })}
-                  {nodes.map((n) => {
-                    const pos = coords.get(n.id);
-                    if (!pos) return null;
-                    const isCyclic = cycleNodes.has(n.id);
-                    return (
-                      <g key={n.id} transform={`translate(${pos.x},${pos.y})`}>
-                        <circle
-                          r={n.isEntryPoint ? 11 : 8}
-                          fill={isCyclic ? '#DC2626' : n.isEntryPoint ? '#7656D6' : '#4B5563'}
+                {nodes.length === 0 ? (
+                  <div className="h-[360px] flex items-center justify-center bg-white dark:bg-[#101014] rounded border border-[#E8E8ED] dark:border-[#2B2B34] text-xs text-[#777783]">
+                    No code modules found in the scanned snapshot to build an import graph.
+                  </div>
+                ) : (
+                  <svg viewBox="0 0 720 420" className="w-full h-[360px] bg-white dark:bg-[#101014] rounded border border-[#E8E8ED] dark:border-[#2B2B34]">
+                    {edges.map((e, idx) => {
+                      const from = coords.get(e.source);
+                      const to = coords.get(e.target);
+                      if (!from || !to) return null;
+                      const isCyclic = cycleNodes.has(e.source) && cycleNodes.has(e.target);
+                      return (
+                        <line
+                          key={idx}
+                          x1={from.x}
+                          y1={from.y}
+                          x2={to.x}
+                          y2={to.y}
+                          stroke={isCyclic ? '#DC2626' : '#1E7A5A'}
+                          strokeOpacity={isCyclic ? 0.85 : 0.4}
+                          strokeWidth={isCyclic ? 2 : 1.2}
                         />
-                        <text
-                          y={20}
-                          textAnchor="middle"
-                          className="fill-[#17171C] dark:fill-[#F4F4F6] text-[10px] font-mono"
-                        >
-                          {n.label}
-                        </text>
-                      </g>
-                    );
-                  })}
-                </svg>
+                      );
+                    })}
+                    {nodes.map((n) => {
+                      const pos = coords.get(n.id);
+                      if (!pos) return null;
+                      const isCyclic = cycleNodes.has(n.id);
+                      return (
+                        <g key={n.id} transform={`translate(${pos.x},${pos.y})`}>
+                          <circle
+                            r={n.isEntryPoint ? 11 : 8}
+                            fill={isCyclic ? '#DC2626' : n.isEntryPoint ? '#1E7A5A' : '#4B5563'}
+                          />
+                          <text
+                            y={20}
+                            textAnchor="middle"
+                            className="fill-[#17171C] dark:fill-[#F4F4F6] text-[10px] font-mono"
+                          >
+                            {n.label}
+                          </text>
+                        </g>
+                      );
+                    })}
+                  </svg>
+                )}
               </div>
 
               <div className="space-y-4">

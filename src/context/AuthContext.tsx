@@ -15,11 +15,12 @@ import {
   type User as FirebaseUser,
 } from 'firebase/auth';
 import { doc, onSnapshot } from 'firebase/firestore';
+import firebaseConfig from '../../firebase-applet-config.json';
 import { auth, db, googleAuthProvider } from '../lib/firebase';
 import { isPrimaryAdminEmail, isValidFirestoreId } from '../lib/admin-metrics';
 import { recordUserActivityHeartbeat } from '../lib/user-metrics-sync';
 
-const SESSION_TOKEN_KEY = 'repohealth-session-token';
+const LEGACY_SESSION_TOKEN_KEY = 'repohealth-session-token';
 
 export interface SessionBootstrap {
   user: {
@@ -27,6 +28,7 @@ export interface SessionBootstrap {
     email: string;
     name: string;
     role: string;
+    hasPassword?: boolean;
   };
   workspace: {
     id: number;
@@ -62,6 +64,8 @@ interface AuthContextValue {
   isAdmin: boolean;
   session: SessionBootstrap | null;
   authError: string | null;
+  googleAuthAvailable: boolean;
+  googleAuthDomainNotice: string | null;
   clearAuthError: () => void;
   signInWithEmail: (email: string, password: string) => Promise<AuthActionResult>;
   registerWithEmail: (name: string, email: string, password: string) => Promise<AuthActionResult>;
@@ -82,42 +86,119 @@ function formatFirebaseAuthError(err: unknown): string {
     case 'auth/popup-blocked':
       return 'Browser blocked the Google sign-in popup. Allow popups or sign in with email.';
     case 'auth/unauthorized-domain':
-      return 'This domain is not authorized for Google Sign-In. Please sign in with email.';
+      return 'Google Sign-In is not enabled for this domain. Please sign in with your email and password.';
     case 'auth/operation-not-allowed':
-      return 'Google Sign-In is disabled on this Firebase project. Please sign in with email.';
+      return 'Google Sign-In is currently disabled. Please sign in with email.';
     case 'auth/cancelled-popup-request':
       return 'Another sign-in request superseded this popup.';
+    case 'auth/network-request-failed':
+      return 'Network error contacting Google authentication. Check your connection and try again.';
     default:
       return err instanceof Error ? err.message : 'Google Sign-In failed.';
   }
 }
 
+async function parseAuthApiResponse(
+  res: Response,
+  fallbackError: string
+): Promise<{ ok: boolean; token?: string; error?: string }> {
+  const contentType = (res.headers.get('content-type') || '').toLowerCase();
+  const rawText = await res.text().catch(() => '');
+  let parsed: { token?: string; error?: string } | null = null;
+  if (rawText) {
+    try {
+      parsed = JSON.parse(rawText) as { token?: string; error?: string };
+    } catch {
+      parsed = null;
+    }
+  }
+  const looksLikeHtml =
+    contentType.includes('text/html') ||
+    rawText.trimStart().startsWith('<!doctype') ||
+    rawText.trimStart().startsWith('<html');
+
+  if (!parsed && (looksLikeHtml || res.status === 404 || res.status === 405)) {
+    return {
+      ok: false,
+      error: 'Authentication service is temporarily unavailable. Please try again shortly.',
+    };
+  }
+  if (!res.ok || !parsed?.token) {
+    return { ok: false, error: parsed?.error || fallbackError };
+  }
+  return { ok: true, token: parsed.token };
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
-  const [sessionToken, setSessionToken] = useState<string | null>(() => {
-    if (typeof window === 'undefined') return null;
-    return window.localStorage.getItem(SESSION_TOKEN_KEY);
-  });
+  const [sessionToken, setSessionToken] = useState<string | null>(null);
   const [session, setSession] = useState<SessionBootstrap | null>(null);
   const [isFirestoreAdmin, setIsFirestoreAdmin] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [googleAuthAvailable, setGoogleAuthAvailable] = useState(true);
+  const [googleAuthDomainNotice, setGoogleAuthDomainNotice] = useState<string | null>(null);
 
   const sessionTokenRef = useRef<string | null>(sessionToken);
   sessionTokenRef.current = sessionToken;
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.removeItem(LEGACY_SESSION_TOKEN_KEY);
+      } catch {
+        // ignore storage access issues
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !firebaseConfig.apiKey) return;
+    let active = true;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 4000);
+    const currentHost = window.location.hostname.trim().toLowerCase();
+
+    fetch(`https://identitytoolkit.googleapis.com/v1/projects?key=${encodeURIComponent(firebaseConfig.apiKey)}`, {
+      signal: controller.signal,
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { authorizedDomains?: string[] } | null) => {
+        if (!active || !data || !Array.isArray(data.authorizedDomains)) return;
+        const allowed = new Set(
+          data.authorizedDomains
+            .filter((d): d is string => typeof d === 'string')
+            .map((d) => d.trim().toLowerCase())
+        );
+        if (currentHost && allowed.size > 0 && !allowed.has(currentHost)) {
+          setGoogleAuthAvailable(false);
+          setGoogleAuthDomainNotice(
+            `Google Sign-In is not enabled on "${currentHost}". Use your email and password below, or add "${currentHost}" under Firebase Console → Authentication → Settings → Authorized domains.`
+          );
+        } else {
+          setGoogleAuthAvailable(true);
+          setGoogleAuthDomainNotice(null);
+        }
+      })
+      .catch(() => {
+        // Keep Google Sign-In enabled if preflight check fails offline
+      })
+      .finally(() => {
+        window.clearTimeout(timer);
+      });
+
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, []);
 
   const clearAuthError = useCallback(() => setAuthError(null), []);
 
   const persistSessionToken = useCallback((token: string | null) => {
     sessionTokenRef.current = token;
     setSessionToken(token);
-    if (typeof window !== 'undefined') {
-      if (token) {
-        window.localStorage.setItem(SESSION_TOKEN_KEY, token);
-      } else {
-        window.localStorage.removeItem(SESSION_TOKEN_KEY);
-      }
-    }
   }, []);
 
   const apiFetch = useCallback(
@@ -137,8 +218,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         headers.set('Authorization', `Bearer ${customToken}`);
       }
 
-      const res = await fetch(path, { ...init, headers });
-      const data = await res.json().catch(() => ({}));
+      const res = await fetch(path, { ...init, headers, credentials: 'same-origin' });
+      const contentType = (res.headers.get('content-type') || '').toLowerCase();
+      const rawText = await res.text().catch(() => '');
+      let data: Record<string, unknown> & { error?: string } = {};
+      if (rawText) {
+        try {
+          data = JSON.parse(rawText) as Record<string, unknown> & { error?: string };
+        } catch {
+          if (contentType.includes('text/html') || rawText.trimStart().startsWith('<')) {
+            throw new Error(
+              'Service is temporarily unavailable. Please try again shortly.'
+            );
+          }
+        }
+      }
       if (!res.ok) {
         if (res.status === 401 && customToken && !currentUser) {
           persistSessionToken(null);
@@ -151,23 +245,62 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [persistSessionToken]
   );
 
-  const refreshSession = useCallback(async (): Promise<boolean> => {
-    if (!auth.currentUser && !sessionTokenRef.current) {
-      setSession(null);
-      return false;
-    }
+  const refreshSession = useCallback(async (quietOnUnauth = false): Promise<boolean> => {
     try {
-      const data = await apiFetch<SessionBootstrap>('/api/session/bootstrap');
+      const headers = new Headers();
+      if (auth.currentUser) {
+        const token = await auth.currentUser.getIdToken();
+        headers.set('Authorization', `Bearer ${token}`);
+      } else if (sessionTokenRef.current) {
+        headers.set('Authorization', `Bearer ${sessionTokenRef.current}`);
+      }
+
+      if (quietOnUnauth && !auth.currentUser && !sessionTokenRef.current) {
+        const res = await fetch('/api/auth/session', {
+          headers,
+          credentials: 'same-origin',
+        });
+        if (!res.ok) {
+          setSession(null);
+          return false;
+        }
+        const payload = (await res.json()) as {
+          authenticated?: boolean;
+          session?: SessionBootstrap | null;
+        };
+        if (!payload.authenticated || !payload.session) {
+          setSession(null);
+          return false;
+        }
+        setSession(payload.session);
+        setAuthError(null);
+        return true;
+      }
+
+      const res = await fetch('/api/session/bootstrap', {
+        headers,
+        credentials: 'same-origin',
+      });
+      if (!res.ok) {
+        setSession(null);
+        if (!quietOnUnauth) {
+          setAuthError('Unable to load workspace session.');
+        }
+        return false;
+      }
+      const data = (await res.json()) as SessionBootstrap;
       setSession(data);
       setAuthError(null);
       return true;
     } catch (err) {
-      console.error('Session bootstrap failed:', err);
+      if (!quietOnUnauth) {
+        console.error('Session bootstrap failed:', err);
+        setAuthError(err instanceof Error ? err.message : 'Unable to load workspace session.');
+      }
       setSession(null);
-      setAuthError(err instanceof Error ? err.message : 'Unable to load workspace session.');
       return false;
     }
-  }, [apiFetch]);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -177,9 +310,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!active) return;
       setFirebaseUser(user);
       if (user || sessionTokenRef.current) {
-        await refreshSession();
+        await refreshSession(false);
       } else {
-        setSession(null);
+        await refreshSession(true);
       }
       if (active) setLoading(false);
     });
@@ -226,21 +359,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [persistSessionToken, refreshSession]
   );
 
+  const fetchAuthWithRetry = async (url: string, body: Record<string, unknown>) => {
+    const reqInit: RequestInit = {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify(body),
+    };
+    try {
+      return await fetch(url, reqInit);
+    } catch (firstErr) {
+      if (firstErr instanceof TypeError) {
+        await new Promise((resolve) => setTimeout(resolve, 450));
+        return await fetch(url, reqInit);
+      }
+      throw firstErr;
+    }
+  };
+
   const signInWithEmail = async (email: string, password: string): Promise<AuthActionResult> => {
     setAuthError(null);
     try {
-      const res = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
-      });
-      const data = (await res.json().catch(() => ({}))) as { token?: string; error?: string };
-      if (!res.ok || !data.token) {
-        const message = data.error || 'Invalid email or password.';
+      const res = await fetchAuthWithRetry('/api/auth/login', { email, password });
+      const parsed = await parseAuthApiResponse(res, 'Invalid email or password.');
+      if (!parsed.ok || !parsed.token) {
+        const message = parsed.error || 'Invalid email or password.';
         setAuthError(message);
         return { ok: false, error: message };
       }
-      const ok = await consumeSessionToken(data.token);
+      if (auth.currentUser) {
+        await signOut(auth).catch(() => null);
+      }
+      const ok = await consumeSessionToken(parsed.token);
       if (!ok) {
         const message = 'Signed in, but workspace failed to initialize. Please try again.';
         setAuthError(message);
@@ -248,7 +398,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       return { ok: true };
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Unable to sign in.';
+      const message =
+        err instanceof Error && !/failed to fetch|networkerror|load failed/i.test(err.message)
+          ? err.message
+          : 'Unable to reach the sign-in service. Please check your connection and try again.';
       setAuthError(message);
       return { ok: false, error: message };
     }
@@ -261,18 +414,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   ): Promise<AuthActionResult> => {
     setAuthError(null);
     try {
-      const res = await fetch('/api/auth/register', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, email, password }),
-      });
-      const data = (await res.json().catch(() => ({}))) as { token?: string; error?: string };
-      if (!res.ok || !data.token) {
-        const message = data.error || 'Could not create account.';
+      const res = await fetchAuthWithRetry('/api/auth/register', { name, email, password });
+      const parsed = await parseAuthApiResponse(res, 'Could not create account.');
+      if (!parsed.ok || !parsed.token) {
+        const message = parsed.error || 'Could not create account.';
         setAuthError(message);
         return { ok: false, error: message };
       }
-      const ok = await consumeSessionToken(data.token);
+      if (auth.currentUser) {
+        await signOut(auth).catch(() => null);
+      }
+      const ok = await consumeSessionToken(parsed.token);
       if (!ok) {
         const message = 'Account created, but workspace failed to initialize.';
         setAuthError(message);
@@ -280,7 +432,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       return { ok: true };
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Unable to register account.';
+      const message =
+        err instanceof Error && !/failed to fetch|networkerror|load failed/i.test(err.message)
+          ? err.message
+          : 'Unable to reach the sign-in service. Please check your connection and try again.';
       setAuthError(message);
       return { ok: false, error: message };
     }
@@ -288,11 +443,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signInWithGoogle = async (): Promise<boolean> => {
     setAuthError(null);
+    if (!googleAuthAvailable) {
+      const message =
+        googleAuthDomainNotice ||
+        'Google Sign-In is not enabled for this domain. Please sign in with your email and password.';
+      setAuthError(message);
+      return false;
+    }
     try {
       await signInWithPopup(auth, googleAuthProvider);
       persistSessionToken(null);
       return await refreshSession();
     } catch (err) {
+      const code = (err as { code?: string } | null)?.code || '';
+      if (code === 'auth/unauthorized-domain') {
+        const hostname =
+          typeof window !== 'undefined' ? window.location.hostname.trim().toLowerCase() : 'this domain';
+        setGoogleAuthAvailable(false);
+        setGoogleAuthDomainNotice(
+          `Google Sign-In is not enabled on "${hostname}". Use your email and password below, or add "${hostname}" under Firebase Console → Authentication → Settings → Authorized domains.`
+        );
+      }
       const message = formatFirebaseAuthError(err);
       setAuthError(message);
       return false;
@@ -304,12 +475,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSession(null);
     setIsFirestoreAdmin(false);
     setAuthError(null);
+    await fetch('/api/auth/logout', {
+      method: 'POST',
+      credentials: 'same-origin',
+    }).catch(() => null);
     if (auth.currentUser) {
       await signOut(auth);
     }
   };
 
-  const isAuthenticated = Boolean(firebaseUser || sessionToken);
+  const isAuthenticated = Boolean(firebaseUser || sessionToken || session);
   const isAdmin = Boolean(
     isPrimaryAdminEmail(session?.user.email) ||
       isPrimaryAdminEmail(firebaseUser?.email) ||
@@ -325,6 +500,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isAdmin,
         session,
         authError,
+        googleAuthAvailable,
+        googleAuthDomainNotice,
         clearAuthError,
         signInWithEmail,
         registerWithEmail,

@@ -69,7 +69,7 @@ export function NotificationsPage() {
           <button
             type="button"
             onClick={markAllRead}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[#E8E8ED] dark:border-[#2B2B34] text-xs font-semibold hover:border-[#7656D6]"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[#E8E8ED] dark:border-[#2B2B34] text-xs font-semibold hover:border-[#1E7A5A]"
           >
             <CheckCheck className="h-3.5 w-3.5" />
             <span>Mark all read</span>
@@ -96,12 +96,12 @@ export function NotificationsPage() {
                 }`}
               >
                 <div className="flex items-start gap-3">
-                  <Bell className={`h-4 w-4 mt-0.5 shrink-0 ${n.isRead ? 'text-[#777783]' : 'text-[#7656D6]'}`} />
+                  <Bell className={`h-4 w-4 mt-0.5 shrink-0 ${n.isRead ? 'text-[#777783]' : 'text-[#165B43] dark:text-[#34D399]'}`} />
                   <div>
                     <div className="text-sm font-semibold">{n.title}</div>
                     <p className="text-xs text-[#555562] dark:text-[#9898A6] mt-0.5">{n.message}</p>
                     <div className="mt-1.5 flex items-center gap-3 text-xs">
-                      <Link to={n.linkPath} className="text-[#7656D6] font-medium hover:underline">
+                      <Link to={n.linkPath} className="text-[#165B43] dark:text-[#34D399] font-medium hover:underline">
                         View details
                       </Link>
                       <span className="font-mono text-[#777783] tabular-nums">
@@ -114,7 +114,7 @@ export function NotificationsPage() {
                   <button
                     type="button"
                     onClick={() => markRead(n.id)}
-                    className="text-xs font-medium text-[#7656D6] hover:underline shrink-0"
+                    className="text-xs font-medium text-[#165B43] dark:text-[#34D399] hover:underline shrink-0"
                   >
                     Mark read
                   </button>

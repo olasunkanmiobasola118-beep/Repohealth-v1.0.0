@@ -85,7 +85,7 @@ export function AiSettingsPage() {
           isEnabled: true,
         }),
       });
-      setFeedback({ type: 'success', text: `Saved ${providerKey} configuration securely on server.` });
+      setFeedback({ type: 'success', text: `Saved ${providerKey} configuration.` });
       await load();
     } catch (err) {
       setFeedback({ type: 'error', text: err instanceof Error ? err.message : 'Save failed.' });
@@ -160,7 +160,7 @@ export function AiSettingsPage() {
             className="p-6 rounded-lg border border-[#E8E8ED] dark:border-[#2B2B34] bg-[#F8F8FA] dark:bg-[#19191F] space-y-5"
           >
             <div className="flex items-center gap-2">
-              <Cpu className="h-4 w-4 text-[#7656D6]" />
+              <Cpu className="h-4 w-4 text-[#165B43] dark:text-[#34D399]" />
               <h2 className="font-display text-base font-semibold">Default Workflow Model Routing</h2>
             </div>
 
@@ -314,12 +314,12 @@ export function AiSettingsPage() {
                         </div>
                         <div>
                           <label className="block text-[#777783] mb-1">
-                            API Credential {p.hasApiKey ? '(Stored encrypted on server)' : '(Not set)'}
+                            API Credential {p.hasApiKey ? '(Saved)' : '(Not set)'}
                           </label>
                           <input
                             type="password"
                             value={draft.apiKey}
-                            placeholder={p.hasApiKey ? '•••••••••••••••• (enter new value to rotate)' : 'Paste provider token (encrypted server-side)'}
+                            placeholder={p.hasApiKey ? '•••••••••••••••• (enter new key to rotate)' : 'Paste provider API key'}
                             onChange={(e) =>
                               setKeyDrafts((prev) => ({
                                 ...prev,
@@ -332,7 +332,7 @@ export function AiSettingsPage() {
                       </>
                     ) : (
                       <div className="p-2.5 rounded bg-[#F8F8FA] dark:bg-[#19191F] text-[#777783]">
-                        Managed securely via platform environment secret <code className="font-mono">GEMINI_API_KEY</code>.
+                        Managed automatically by the platform.
                       </div>
                     )}
                   </div>

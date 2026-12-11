@@ -169,19 +169,19 @@ export function ReportsPage() {
 
         <div className="border border-[#E8E8ED] dark:border-[#2B2B34] rounded-lg divide-y divide-[#E8E8ED] dark:divide-[#2B2B34]">
           {loading ? (
-            <div className="p-8 text-center text-sm text-[#777783]">Loading reports...</div>
+            <div className="p-8 text-center text-sm text-[#777783] dark:text-[#9898A6]">Loading reports...</div>
           ) : reports.length === 0 ? (
-            <div className="p-10 text-center text-sm text-[#777783]">
+            <div className="p-10 text-center text-sm text-[#777783] dark:text-[#9898A6]">
               Generate a workspace or repository report above to inspect and export as PDF.
             </div>
           ) : (
             reports.map((r) => (
               <div key={r.id} className="p-4 flex flex-wrap items-center justify-between gap-4">
                 <div className="flex items-start gap-3">
-                  <FileText className="h-4 w-4 text-[#7656D6] mt-0.5 shrink-0" />
+                  <FileText className="h-4 w-4 text-[#165B43] dark:text-[#34D399] mt-0.5 shrink-0" />
                   <div>
                     <div className="text-sm font-semibold">{r.title}</div>
-                    <div className="text-xs text-[#777783] font-mono tabular-nums mt-0.5">
+                    <div className="text-xs text-[#777783] dark:text-[#9898A6] font-mono tabular-nums mt-0.5">
                       {new Date(r.createdAt).toLocaleString()} · {r.summaryJson.totalFindings} findings · Health{' '}
                       {r.summaryJson.healthScore ?? '—'}/100
                     </div>

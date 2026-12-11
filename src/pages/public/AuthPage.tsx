@@ -13,6 +13,8 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
     registerWithEmail,
     signInWithGoogle,
     authError,
+    googleAuthAvailable,
+    googleAuthDomainNotice,
     clearAuthError,
   } = useAuth();
 
@@ -79,31 +81,46 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
             {mode === 'login' ? 'Sign in to Repo Health' : 'Create your Repo Health workspace'}
           </h1>
           <p className="mt-2 text-sm text-[#555562] dark:text-[#9898A6]">
-            Sign in with Google or your work email to manage repositories, run deterministic scans, and review AI fixes.
+            {googleAuthAvailable
+              ? mode === 'login'
+                ? 'Sign in with Google or your work email to manage repositories, run scans, and review AI fixes.'
+                : 'Create your workspace with Google or your work email to manage repositories, run scans, and review AI fixes.'
+              : mode === 'login'
+                ? 'Sign in with your work email to manage repositories, run scans, and review AI fixes.'
+                : 'Create your workspace with your work email to manage repositories, run scans, and review AI fixes.'}
           </p>
 
-          <div className="mt-6">
-            <button
-              type="button"
-              disabled={busy !== null}
-              onClick={handleGoogle}
-              className="glass-btn-secondary w-full flex items-center justify-center gap-2.5 px-4 py-2.5 rounded-lg disabled:opacity-60 text-xs font-semibold"
-            >
-              <svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden="true">
-                <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.3h6.44a5.5 5.5 0 0 1-2.39 3.61v3h3.87c2.26-2.08 3.57-5.15 3.57-8.64z" />
-                <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.94-2.91l-3.87-3c-1.07.72-2.45 1.15-4.07 1.15-3.13 0-5.78-2.11-6.73-4.96H1.27v3.11A12 12 0 0 0 12 24z" />
-                <path fill="#FBBC05" d="M5.27 14.28A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.37-2.28V6.61H1.27A12 12 0 0 0 0 12c0 1.94.46 3.77 1.27 5.39l4-3.11z" />
-                <path fill="#EA4335" d="M12 4.75c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.27 6.61l4 3.11C6.22 6.86 8.87 4.75 12 4.75z" />
-              </svg>
-              <span>{busy === 'google' ? 'Connecting…' : 'Continue with Google'}</span>
-            </button>
-          </div>
+          {googleAuthAvailable ? (
+            <>
+              <div className="mt-6">
+                <button
+                  type="button"
+                  disabled={busy !== null}
+                  onClick={handleGoogle}
+                  className="glass-btn-secondary w-full flex items-center justify-center gap-2.5 px-4 py-2.5 rounded-lg disabled:opacity-60 text-xs font-semibold"
+                >
+                  <svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden="true">
+                    <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.3h6.44a5.5 5.5 0 0 1-2.39 3.61v3h3.87c2.26-2.08 3.57-5.15 3.57-8.64z" />
+                    <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.94-2.91l-3.87-3c-1.07.72-2.45 1.15-4.07 1.15-3.13 0-5.78-2.11-6.73-4.96H1.27v3.11A12 12 0 0 0 12 24z" />
+                    <path fill="#FBBC05" d="M5.27 14.28A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.37-2.28V6.61H1.27A12 12 0 0 0 0 12c0 1.94.46 3.77 1.27 5.39l4-3.11z" />
+                    <path fill="#EA4335" d="M12 4.75c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.27 6.61l4 3.11C6.22 6.86 8.87 4.75 12 4.75z" />
+                  </svg>
+                  <span>{busy === 'google' ? 'Connecting…' : 'Continue with Google'}</span>
+                </button>
+              </div>
 
-          <div className="relative my-5 flex items-center">
-            <div className="flex-1 border-t border-[#E8E8ED] dark:border-[#2B2B34]" />
-            <span className="px-3 text-xs text-[#777783] dark:text-[#9898A6]">or with email</span>
-            <div className="flex-1 border-t border-[#E8E8ED] dark:border-[#2B2B34]" />
-          </div>
+              <div className="relative my-5 flex items-center">
+                <div className="flex-1 border-t border-[#E8E8ED] dark:border-[#2B2B34]" />
+                <span className="px-3 text-xs text-[#777783] dark:text-[#9898A6]">or with email</span>
+                <div className="flex-1 border-t border-[#E8E8ED] dark:border-[#2B2B34]" />
+              </div>
+            </>
+          ) : (
+            <div className="mt-5 mb-5 p-3 rounded-md border border-[#E8E8ED] dark:border-[#2B2B34] bg-[#F8F8FA] dark:bg-[#101014] text-xs text-[#555562] dark:text-[#9898A6]">
+              {googleAuthDomainNotice ||
+                'Email & password sign-in is active on this domain.'}
+            </div>
+          )}
 
           <form onSubmit={handleSubmit} className="space-y-3.5">
             {mode === 'register' ? (
@@ -183,23 +200,25 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
 
           <div className="mt-6 pt-5 border-t border-[#E8E8ED] dark:border-[#2B2B34] text-xs text-[#777783] dark:text-[#9898A6] space-y-2">
             <div className="flex items-start gap-2">
-              <ShieldCheck className="h-4 w-4 text-[#7656D6] shrink-0 mt-0.5" />
+              <ShieldCheck className="h-4 w-4 text-[#165B43] dark:text-[#34D399] shrink-0 mt-0.5" />
               <span>
-                Passwords use per-user scrypt hashes stored in PostgreSQL; Google sign-in is handled via Firebase Authentication.
+                {googleAuthAvailable
+                  ? 'Sign in securely with Google or your workspace email and password.'
+                  : 'Sign in securely with your workspace email and password.'}
               </span>
             </div>
             <div>
               {mode === 'login' ? (
                 <span>
                   New to Repo Health?{' '}
-                  <Link to="/register" className="text-[#7656D6] font-medium hover:underline">
+                  <Link to="/register" className="text-[#165B43] dark:text-[#34D399] font-medium hover:underline">
                     Create an account
                   </Link>
                 </span>
               ) : (
                 <span>
                   Already have an account?{' '}
-                  <Link to="/login" className="text-[#7656D6] font-medium hover:underline">
+                  <Link to="/login" className="text-[#165B43] dark:text-[#34D399] font-medium hover:underline">
                     Sign in
                   </Link>
                 </span>

@@ -25,7 +25,7 @@ interface ThreadRecord {
 }
 
 export function AssistantPage() {
-  const { apiFetch, session } = useAuth();
+  const { apiFetch } = useAuth();
   const [repos, setRepos] = useState<RepoOption[]>([]);
   const [selectedRepoId, setSelectedRepoId] = useState<string>('');
   const [threads, setThreads] = useState<ThreadRecord[]>([]);
@@ -35,19 +35,25 @@ export function AssistantPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    let active = true;
     Promise.all([
       apiFetch<{ repositories: RepoOption[] }>('/api/repositories'),
       apiFetch<{ threads: ThreadRecord[] }>('/api/assistant/threads'),
     ])
       .then(([r, t]) => {
+        if (!active) return;
         setRepos(r.repositories);
         if (r.repositories.length > 0) setSelectedRepoId(String(r.repositories[0].id));
         setThreads(t.threads);
         if (t.threads.length > 0) setActiveThread(t.threads[0]);
+        setError(null);
       })
       .catch((err) => {
-        setError(err instanceof Error ? err.message : 'Failed to load assistant workspace data.');
+        if (active) setError(err instanceof Error ? err.message : 'Failed to load assistant workspace data.');
       });
+    return () => {
+      active = false;
+    };
   }, [apiFetch]);
 
   const handleAsk = async (e: FormEvent) => {
@@ -88,6 +94,7 @@ export function AssistantPage() {
               onChange={(e) => {
                 setSelectedRepoId(e.target.value);
                 setActiveThread(null);
+                setError(null);
               }}
               className="w-full px-3 py-2 rounded-md border border-[#E8E8ED] dark:border-[#2B2B34] bg-white dark:bg-[#101014] text-sm"
             >
@@ -100,16 +107,16 @@ export function AssistantPage() {
               )}
             </select>
             {repos.length === 0 ? (
-              <Link to="/app/repositories" className="block text-xs font-semibold text-[#7656D6] hover:underline">
+              <Link to="/app/repositories" className="block text-xs font-semibold text-[#165B43] dark:text-[#34D399] hover:underline">
                 Import a repository first →
               </Link>
             ) : null}
-            <div className="text-xs text-[#777783]">
-              Model: <span className="font-mono">{session?.aiPreferences?.assistantModel || 'gemini-4-hydrogen'}</span>
-            </div>
             <button
               type="button"
-              onClick={() => setActiveThread(null)}
+              onClick={() => {
+                setActiveThread(null);
+                setError(null);
+              }}
               className="glass-btn-secondary w-full py-2 rounded-lg text-xs font-semibold"
             >
               Start New Conversation
@@ -122,7 +129,7 @@ export function AssistantPage() {
             </div>
             <div className="divide-y divide-[#E8E8ED] dark:divide-[#2B2B34] max-h-80 overflow-y-auto">
               {threads.length === 0 ? (
-                <div className="p-4 text-xs text-[#777783]">No previous threads.</div>
+                <div className="p-4 text-xs text-[#777783] dark:text-[#9898A6]">No previous threads.</div>
               ) : (
                 threads.map((th) => (
                   <button
@@ -130,10 +137,11 @@ export function AssistantPage() {
                     type="button"
                     onClick={() => {
                       setActiveThread(th);
+                      setError(null);
                       if (th.repositoryId) setSelectedRepoId(String(th.repositoryId));
                     }}
                     className={`w-full text-left px-4 py-2.5 text-xs truncate ${
-                      activeThread?.id === th.id ? 'bg-[#7656D6]/10 font-semibold' : 'hover:bg-[#F8F8FA] dark:hover:bg-[#19191F]'
+                      activeThread?.id === th.id ? 'bg-[#1E7A5A]/10 font-semibold' : 'hover:bg-[#F8F8FA] dark:hover:bg-[#19191F]'
                     }`}
                   >
                     {th.title}
@@ -146,7 +154,7 @@ export function AssistantPage() {
 
         <div className="lg:col-span-8 border border-[#E8E8ED] dark:border-[#2B2B34] rounded-lg flex flex-col min-h-[65vh] bg-white dark:bg-[#101014]">
           <div className="px-5 py-3 border-b border-[#E8E8ED] dark:border-[#2B2B34] bg-[#F8F8FA] dark:bg-[#19191F] flex items-center gap-2">
-            <Bot className="h-4 w-4 text-[#7656D6]" aria-hidden="true" />
+            <Bot className="h-4 w-4 text-[#165B43] dark:text-[#34D399]" aria-hidden="true" />
             <span className="font-display text-sm font-semibold">Grounded Repository Intelligence</span>
           </div>
 
@@ -164,7 +172,7 @@ export function AssistantPage() {
                       key={prompt}
                       type="button"
                       onClick={() => setQuestion(prompt)}
-                      className="px-3 py-1.5 rounded-md border border-[#E8E8ED] dark:border-[#2B2B34] text-xs hover:border-[#7656D6]"
+                      className="px-3 py-1.5 rounded-md border border-[#E8E8ED] dark:border-[#2B2B34] text-xs hover:border-[#1E7A5A]"
                     >
                       {prompt}
                     </button>
@@ -177,17 +185,17 @@ export function AssistantPage() {
                   key={i}
                   className={`p-4 rounded-lg border text-sm ${
                     m.role === 'user'
-                      ? 'border-[#7656D6]/30 bg-[#7656D6]/5 ml-8'
+                      ? 'border-[#1E7A5A]/30 bg-[#1E7A5A]/5 ml-8'
                       : 'border-[#E8E8ED] dark:border-[#2B2B34] bg-[#F8F8FA] dark:bg-[#19191F] mr-8'
                   }`}
                 >
                   <div className="text-[11px] font-semibold text-[#777783] mb-1.5">
-                    {m.role === 'user' ? 'Developer' : `AI Assistant · ${m.model || ''}`}
+                    {m.role === 'user' ? 'Developer' : 'AI Assistant'}
                   </div>
                   <div className="whitespace-pre-wrap leading-relaxed">{m.content}</div>
                   {m.evidenceFiles?.length ? (
                     <div className="mt-2.5 pt-2 border-t border-[#E8E8ED] dark:border-[#2B2B34] text-[11px] font-mono text-[#777783]">
-                      Retrieved context: {m.evidenceFiles.join(', ')}
+                      Referenced files: {m.evidenceFiles.join(', ')}
                     </div>
                   ) : null}
                 </div>
@@ -196,7 +204,7 @@ export function AssistantPage() {
           </div>
 
           {error ? (
-            <div role="alert" className="mx-5 mb-2 p-2.5 rounded border border-red-300 text-xs text-red-600">
+            <div role="alert" className="mx-5 mb-2 p-2.5 rounded border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/30 text-xs text-red-700 dark:text-red-300">
               {error}
             </div>
           ) : null}
@@ -209,7 +217,7 @@ export function AssistantPage() {
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
               placeholder="Ask a question grounded in the selected repository..."
-              className="flex-1 px-3.5 py-2 rounded-md border border-[#E8E8ED] dark:border-[#2B2B34] bg-white dark:bg-[#19191F] text-sm focus:outline-none focus:border-[#7656D6]"
+              className="flex-1 px-3.5 py-2 rounded-md border border-[#E8E8ED] dark:border-[#2B2B34] bg-white dark:bg-[#19191F] text-sm focus:outline-none focus:border-[#1E7A5A]"
             />
             <button
               type="submit"

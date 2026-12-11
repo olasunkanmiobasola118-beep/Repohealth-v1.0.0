@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import { eq } from 'drizzle-orm';
 import { db } from '../db/index.ts';
@@ -42,11 +43,11 @@ async function seedDefaultAiSetup(workspaceId: number) {
     await db.insert(aiModelPreferences).values({
       workspaceId,
       diagnosisProvider: 'gemini',
-      diagnosisModel: 'gemini-3.1-flash-lite',
+      diagnosisModel: 'gemini-4-hydrogen',
       fixProvider: 'gemini',
-      fixModel: 'gemini-3.1-flash-lite',
+      fixModel: 'gemini-4-hydrogen',
       assistantProvider: 'gemini',
-      assistantModel: 'gemini-3.1-flash-lite',
+      assistantModel: 'gemini-4-hydrogen',
       sendPrivateCodeConsent: true,
     });
   }
@@ -63,12 +64,12 @@ async function seedDefaultAiSetup(workspaceId: number) {
         providerKey: 'gemini',
         displayName: 'Google Gemini (Platform)',
         baseUrl: 'https://generativelanguage.googleapis.com',
-        defaultModel: 'gemini-3.1-flash-lite',
+        defaultModel: 'gemini-4-hydrogen',
         isEnabled: true,
         lastTestStatus: process.env.GEMINI_API_KEY ? 'ok' : 'untested',
         lastTestMessage: process.env.GEMINI_API_KEY
-          ? 'Platform GEMINI_API_KEY active'
-          : 'Awaiting GEMINI_API_KEY secret',
+          ? 'Platform AI service active'
+          : 'Platform AI service unconfigured',
       },
       {
         workspaceId,
@@ -88,7 +89,7 @@ async function seedDefaultAiSetup(workspaceId: number) {
         defaultModel: 'deepseek-chat',
         isEnabled: Boolean(process.env.DEEPSEEK_API_KEY),
         lastTestStatus: process.env.DEEPSEEK_API_KEY ? 'untested' : 'untested',
-        lastTestMessage: 'Configure your DeepSeek API key server-side',
+        lastTestMessage: 'Configure your DeepSeek API key in settings',
       },
       {
         workspaceId,
@@ -130,8 +131,11 @@ export async function getOrCreateUserAndWorkspace(params: {
     })
     .returning();
 
-  const slug = `ws-${params.uid.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 18)}`;
-  let [ws] = await db.select().from(workspaces).where(eq(workspaces.slug, slug));
+  const slug = `ws-${crypto.createHash('sha256').update(params.uid).digest('hex').slice(0, 20)}`;
+  let [ws] = await db.select().from(workspaces).where(eq(workspaces.ownerId, user.id));
+  if (!ws) {
+    [ws] = await db.select().from(workspaces).where(eq(workspaces.slug, slug));
+  }
 
   if (!ws) {
     const [created] = await db
@@ -201,7 +205,9 @@ export async function registerLocalAccount(params: {
   if (byEmail) {
     throw new AuthRequestError(
       409,
-      'An account with this email already exists via Google Sign-In. Please sign in with Google.'
+      byEmail.passwordHash
+        ? 'An account with this email already exists. Please sign in instead.'
+        : 'An account with this email already exists via Google Sign-In and has no password set yet. Sign in with Google on an authorized domain and set a password in General Settings, or register with another email.'
     );
   }
 
@@ -244,7 +250,13 @@ export async function authenticateLocalAccount(params: {
   let [user] = await db.select().from(users).where(eq(users.uid, localUid));
   if (!user) {
     const [byEmail] = await db.select().from(users).where(eq(users.email, cleanEmail));
-    if (byEmail && byEmail.passwordHash) {
+    if (byEmail) {
+      if (!byEmail.passwordHash) {
+        throw new AuthRequestError(
+          401,
+          'This email is linked to Google Sign-In and has no password set yet. Sign in with Google on an authorized domain to set a password in General Settings, or create an account with a different email.'
+        );
+      }
       user = byEmail;
     }
   }
@@ -269,11 +281,112 @@ export async function authenticateLocalAccount(params: {
   return { token, authCtx };
 }
 
+export async function getUserPasswordStatus(uid: string): Promise<boolean> {
+  const [user] = await db.select({ passwordHash: users.passwordHash }).from(users).where(eq(users.uid, uid));
+  return Boolean(user?.passwordHash);
+}
+
+export async function setPasswordForAccount(params: {
+  uid: string;
+  currentPassword?: string;
+  newPassword: string;
+}): Promise<void> {
+  const { uid, currentPassword, newPassword } = params;
+  if (typeof newPassword !== 'string' || newPassword.length < 8 || newPassword.length > 128) {
+    throw new AuthRequestError(400, 'New password must be between 8 and 128 characters.');
+  }
+
+  const [user] = await db.select().from(users).where(eq(users.uid, uid));
+  if (!user) {
+    throw new AuthRequestError(404, 'Account not found.');
+  }
+
+  if (user.passwordHash) {
+    if (!currentPassword || !verifyPassword(currentPassword, user.passwordHash)) {
+      throw new AuthRequestError(401, 'Current password is incorrect.');
+    }
+  }
+
+  const nextHash = hashPassword(newPassword);
+  await db
+    .update(users)
+    .set({
+      passwordHash: nextHash,
+      updatedAt: new Date(),
+    })
+    .where(eq(users.uid, uid));
+}
+
+export function isDatabaseConnectionError(error: unknown): boolean {
+  const code = (error as { code?: string } | null)?.code || '';
+  const message = error instanceof Error ? error.message : String(error || '');
+  return (
+    ['ECONNREFUSED', 'ENOTFOUND', 'ETIMEDOUT', 'EHOSTUNREACH', '28P01', '3D000', '42P01'].includes(code) ||
+    /ECONNREFUSED|ENOTFOUND|password authentication failed|database .* does not exist|connection.*terminated/i.test(
+      message
+    )
+  );
+}
+
 export class AuthRequestError extends Error {
   status: number;
   constructor(status: number, message: string) {
     super(message);
     this.status = status;
+  }
+}
+
+function extractCookieValue(cookieHeader: string | undefined, name: string): string | null {
+  if (!cookieHeader) return null;
+  const parts = cookieHeader.split(';');
+  for (const part of parts) {
+    const eqIndex = part.indexOf('=');
+    if (eqIndex <= 0) continue;
+    const key = part.slice(0, eqIndex).trim();
+    if (key === name) {
+      try {
+        return decodeURIComponent(part.slice(eqIndex + 1).trim());
+      } catch {
+        return part.slice(eqIndex + 1).trim();
+      }
+    }
+  }
+  return null;
+}
+
+export async function resolveOptionalAuthContext(req: Request): Promise<AuthContext | null> {
+  const authHeader = req.headers.authorization;
+  const bearerToken =
+    authHeader && authHeader.startsWith('Bearer ')
+      ? authHeader.slice('Bearer '.length).trim()
+      : null;
+  const cookieToken = !bearerToken ? extractCookieValue(req.headers.cookie, 'rh_session') : null;
+  const token = bearerToken || cookieToken;
+  if (!token) return null;
+
+  if (token.startsWith('rh_sess.')) {
+    const payload = verifySessionToken(token);
+    if (!payload) return null;
+    const [existingUser] = await db.select().from(users).where(eq(users.uid, payload.uid));
+    if (!existingUser) return null;
+    return getOrCreateUserAndWorkspace({
+      uid: existingUser.uid,
+      email: existingUser.email,
+      name: existingUser.name,
+      avatarUrl: existingUser.avatarUrl,
+    });
+  }
+
+  try {
+    const decoded = await adminAuth.verifyIdToken(token);
+    return getOrCreateUserAndWorkspace({
+      uid: decoded.uid,
+      email: (decoded.email || 'user@repohealth.dev').toLowerCase(),
+      name: decoded.name || decoded.email?.split('@')[0] || 'Engineer',
+      avatarUrl: decoded.picture || null,
+    });
+  } catch {
+    return null;
   }
 }
 
@@ -283,10 +396,30 @@ export const requireAuth = async (
   next: NextFunction
 ) => {
   const authHeader = req.headers.authorization;
+  const bearerToken =
+    authHeader && authHeader.startsWith('Bearer ')
+      ? authHeader.slice('Bearer '.length).trim()
+      : null;
+  const cookieToken = !bearerToken ? extractCookieValue(req.headers.cookie, 'rh_session') : null;
+  const token = bearerToken || cookieToken;
 
-  if (authHeader && authHeader.startsWith('Bearer ')) {
-    const token = authHeader.slice('Bearer '.length).trim();
+  if (!bearerToken && cookieToken && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method.toUpperCase())) {
+    const originHeader = req.headers.origin;
+    const rawHost = req.headers['x-forwarded-host'] || req.headers.host || '';
+    const expectedHost = (Array.isArray(rawHost) ? rawHost[0] : rawHost).split(',')[0].trim().toLowerCase();
+    if (originHeader && expectedHost) {
+      try {
+        const originHost = new URL(originHeader).host.toLowerCase();
+        if (originHost !== expectedHost) {
+          return res.status(403).json({ error: 'Forbidden: Cross-origin request blocked.' });
+        }
+      } catch {
+        return res.status(403).json({ error: 'Forbidden: Invalid request origin.' });
+      }
+    }
+  }
 
+  if (token) {
     if (token.startsWith('rh_sess.')) {
       const payload = verifySessionToken(token);
       if (!payload) {

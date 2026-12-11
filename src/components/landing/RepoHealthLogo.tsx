@@ -1,41 +1,52 @@
 interface RepoHealthLogoProps {
   inverted?: boolean;
   showWordmark?: boolean;
+  size?: 'sm' | 'md' | 'lg';
 }
 
-export function RepoHealthLogo({ inverted = false, showWordmark = true }: RepoHealthLogoProps) {
+const SIZE_CLASSES = {
+  sm: {
+    squircle: 'h-7 w-7',
+    mark: 'h-6 w-7',
+    text: 'text-[16px]',
+  },
+  md: {
+    squircle: 'h-8 w-8',
+    mark: 'h-7 w-8',
+    text: 'text-[18px]',
+  },
+  lg: {
+    squircle: 'h-10 w-10',
+    mark: 'h-9 w-10',
+    text: 'text-[21px]',
+  },
+} as const;
+
+export function RepoHealthLogo({
+  inverted = false,
+  showWordmark = true,
+  size = 'md',
+}: RepoHealthLogoProps) {
+  const styles = SIZE_CLASSES[size];
+  const base = import.meta.env.BASE_URL;
+  const iconSrc = inverted
+    ? `${base}assets/aistudio/Code_Generated_Image__5__96e341fc.png`
+    : `${base}assets/aistudio/Code_Generated_Image__4__a1836f1d.png`;
+
   return (
-    <span className="inline-flex items-center gap-2.5 whitespace-nowrap shrink-0">
-      <svg
-        viewBox="0 0 24 24"
-        fill="none"
-        className="h-5 w-5 shrink-0"
+    <span className="inline-flex items-center gap-2 whitespace-nowrap shrink-0">
+      <img
+        src={iconSrc}
+        alt=""
         aria-hidden="true"
-      >
-        <rect
-          x="2"
-          y="2"
-          width="20"
-          height="20"
-          rx="5"
-          className={inverted ? 'fill-white/10 stroke-white/25' : 'fill-[#111116] stroke-[#111116]'}
-          strokeWidth="1.25"
-        />
-        <path
-          d="M5.5 12h3.2l2-4.5 2.6 9 2-4.5h3.2"
-          stroke="#7656D6"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
+        className={`${inverted ? styles.squircle : styles.mark} shrink-0 object-contain select-none`}
+      />
       {showWordmark ? (
         <span
-          className={`font-display font-bold text-[17px] tracking-tight ${
-            inverted ? 'text-white' : 'text-[#111114]'
-          }`}
+          className={`font-display font-semibold ${styles.text} tracking-tight inline-flex items-baseline gap-0.5`}
         >
-          Repo Health
+          <span className={inverted ? 'text-[#F5F5FA]' : 'text-[#0B1320]'}>Repo</span>
+          <span className={inverted ? 'text-[#34A876]' : 'text-[#164E3B]'}>Health</span>
         </span>
       ) : null}
     </span>

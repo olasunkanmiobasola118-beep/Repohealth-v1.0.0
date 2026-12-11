@@ -110,7 +110,7 @@ export function DashboardPage() {
                 {data.summary.avgHealthScore !== null ? `${data.summary.avgHealthScore}/100` : '—'}
               </div>
               <div className="mt-1 text-xs text-[#777783] dark:text-[#9898A6]">
-                Weighted deterministic average
+                Weighted average across repositories
               </div>
             </div>
 
@@ -120,7 +120,7 @@ export function DashboardPage() {
                 {data.summary.connectedRepos}
               </div>
               <div className="mt-1 text-xs text-[#777783] dark:text-[#9898A6] tabular-nums">
-                {data.summary.totalScans} recent scan {data.summary.totalScans === 1 ? 'job' : 'jobs'}
+                {data.summary.totalScans} recent {data.summary.totalScans === 1 ? 'scan' : 'scans'}
               </div>
             </div>
 
@@ -150,10 +150,10 @@ export function DashboardPage() {
             <div className="lg:col-span-2 border border-[#E8E8ED] dark:border-[#2B2B34] rounded-lg overflow-hidden">
               <div className="px-5 py-3.5 border-b border-[#E8E8ED] dark:border-[#2B2B34] bg-[#F8F8FA] dark:bg-[#19191F] flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <ShieldAlert className="h-4 w-4 text-[#7656D6]" aria-hidden="true" />
+                  <ShieldAlert className="h-4 w-4 text-[#165B43] dark:text-[#34D399]" aria-hidden="true" />
                   <h2 className="font-display text-sm font-semibold">Critical &amp; High Attention Queue</h2>
                 </div>
-                <Link to="/app/security" className="text-xs font-medium text-[#7656D6] hover:underline">
+                <Link to="/app/security" className="text-xs font-medium text-[#165B43] dark:text-[#34D399] hover:underline">
                   Open Security Center
                 </Link>
               </div>
@@ -175,7 +175,7 @@ export function DashboardPage() {
                         <SeverityLabel severity={f.severity} />
                         <Link
                           to={`/app/diagnosis?findingId=${f.id}`}
-                          className="text-xs font-semibold text-[#7656D6] hover:underline whitespace-nowrap"
+                          className="text-xs font-semibold text-[#165B43] dark:text-[#34D399] hover:underline whitespace-nowrap"
                         >
                           Diagnose
                         </Link>
@@ -191,7 +191,7 @@ export function DashboardPage() {
               <div>
                 <h2 className="font-display text-sm font-semibold">Health Score Trend</h2>
                 <p className="mt-1 text-xs text-[#777783] dark:text-[#9898A6]">
-                  Deterministic scores recorded across scan runs
+                  Health scores recorded across recent scans
                 </p>
               </div>
 
@@ -206,7 +206,7 @@ export function DashboardPage() {
                           {point.overallScore}
                         </span>
                         <div
-                          className="w-full max-w-[32px] rounded-t bg-[#7656D6]/85 transition-all"
+                          className="w-full max-w-[32px] rounded-t bg-[#1E7A5A]/85 transition-all"
                           style={{ height: `${Math.max(10, Math.round((point.overallScore / 100) * 92))}px` }}
                           title={`Score: ${point.overallScore}/100`}
                         />
@@ -218,7 +218,7 @@ export function DashboardPage() {
 
               <Link
                 to="/app/analytics"
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#7656D6] hover:underline"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#165B43] dark:text-[#34D399] hover:underline"
               >
                 <span>Inspect full analytics</span>
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -231,10 +231,10 @@ export function DashboardPage() {
             <div className="border border-[#E8E8ED] dark:border-[#2B2B34] rounded-lg overflow-hidden">
               <div className="px-5 py-3.5 border-b border-[#E8E8ED] dark:border-[#2B2B34] bg-[#F8F8FA] dark:bg-[#19191F] flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <FolderGit2 className="h-4 w-4 text-[#7656D6]" aria-hidden="true" />
+                  <FolderGit2 className="h-4 w-4 text-[#165B43] dark:text-[#34D399]" aria-hidden="true" />
                   <h2 className="font-display text-sm font-semibold">Repositories</h2>
                 </div>
-                <Link to="/app/repositories" className="text-xs font-medium text-[#7656D6] hover:underline">
+                <Link to="/app/repositories" className="text-xs font-medium text-[#165B43] dark:text-[#34D399] hover:underline">
                   Manage all
                 </Link>
               </div>
@@ -277,10 +277,10 @@ export function DashboardPage() {
             <div className="border border-[#E8E8ED] dark:border-[#2B2B34] rounded-lg overflow-hidden">
               <div className="px-5 py-3.5 border-b border-[#E8E8ED] dark:border-[#2B2B34] bg-[#F8F8FA] dark:bg-[#19191F] flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <Stethoscope className="h-4 w-4 text-[#7656D6]" aria-hidden="true" />
+                  <Stethoscope className="h-4 w-4 text-[#165B43] dark:text-[#34D399]" aria-hidden="true" />
                   <h2 className="font-display text-sm font-semibold">Recent Scans &amp; AI Diagnoses</h2>
                 </div>
-                <Link to="/app/scans" className="text-xs font-medium text-[#7656D6] hover:underline">
+                <Link to="/app/scans" className="text-xs font-medium text-[#165B43] dark:text-[#34D399] hover:underline">
                   Scan history
                 </Link>
               </div>
@@ -306,7 +306,7 @@ export function DashboardPage() {
                     to="/app/diagnosis"
                     className="px-5 py-3 block hover:bg-[#F8F8FA]/60 dark:hover:bg-[#19191F]/60"
                   >
-                    <div className="text-xs font-semibold text-[#7656D6]">AI Diagnosis · {diag.model}</div>
+                    <div className="text-xs font-semibold text-[#165B43] dark:text-[#34D399]">AI Diagnosis</div>
                     <div className="mt-0.5 text-sm truncate">{diag.rootCause}</div>
                   </Link>
                 ))}

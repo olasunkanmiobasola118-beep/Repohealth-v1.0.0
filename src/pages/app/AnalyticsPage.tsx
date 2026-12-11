@@ -17,15 +17,22 @@ export function AnalyticsPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    let active = true;
     apiFetch<AnalyticsPayload>('/api/analytics')
       .then((res) => {
+        if (!active) return;
         setData(res);
         setError(null);
       })
       .catch((err) => {
-        setError(err instanceof Error ? err.message : 'Failed to load workspace analytics.');
+        if (active) setError(err instanceof Error ? err.message : 'Failed to load workspace analytics.');
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [apiFetch]);
 
   return (
@@ -35,7 +42,7 @@ export function AnalyticsPage() {
           {error}
         </div>
       ) : loading || !data ? (
-        <div className="p-8 text-sm text-[#777783]">Loading workspace analytics...</div>
+        <div className="p-8 text-sm text-[#777783] dark:text-[#9898A6]">Loading workspace analytics...</div>
       ) : (
         <div className="space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -51,7 +58,7 @@ export function AnalyticsPage() {
                         <span className="font-mono tabular-nums">{count}</span>
                       </div>
                       <div className="h-1.5 rounded bg-[#E8E8ED] dark:bg-[#2B2B34] overflow-hidden">
-                        <div className="h-full bg-[#7656D6]" style={{ width: `${(count / total) * 100}%` }} />
+                        <div className="h-full bg-[#1E7A5A]" style={{ width: `${(count / total) * 100}%` }} />
                       </div>
                     </div>
                   );
@@ -71,7 +78,7 @@ export function AnalyticsPage() {
                         <span className="font-mono tabular-nums">{count}</span>
                       </div>
                       <div className="h-1.5 rounded bg-[#E8E8ED] dark:bg-[#2B2B34] overflow-hidden">
-                        <div className="h-full bg-[#7656D6]" style={{ width: `${(count / total) * 100}%` }} />
+                        <div className="h-full bg-[#1E7A5A]" style={{ width: `${(count / total) * 100}%` }} />
                       </div>
                     </div>
                   );
@@ -83,13 +90,13 @@ export function AnalyticsPage() {
               <h2 className="font-display text-sm font-semibold mb-4">Remediation Progress</h2>
               <div className="space-y-4">
                 <div>
-                  <div className="text-xs text-[#777783]">Verified Resolved</div>
+                  <div className="text-xs text-[#777783] dark:text-[#9898A6]">Verified Resolved</div>
                   <div className="font-display text-3xl font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
                     {data.resolution.resolved}
                   </div>
                 </div>
                 <div>
-                  <div className="text-xs text-[#777783]">Unresolved Active Findings</div>
+                  <div className="text-xs text-[#777783] dark:text-[#9898A6]">Unresolved Active Findings</div>
                   <div className="font-display text-3xl font-bold tabular-nums">
                     {data.resolution.unresolved}
                   </div>
@@ -107,11 +114,11 @@ export function AnalyticsPage() {
                 <div key={repo.id} className="px-5 py-3 flex items-center justify-between gap-4">
                   <div>
                     <div className="text-sm font-semibold">{repo.fullName}</div>
-                    <div className="text-xs text-[#777783]">{repo.language}</div>
+                    <div className="text-xs text-[#777783] dark:text-[#9898A6]">{repo.language}</div>
                   </div>
                   <div className="flex items-center gap-4 w-48">
                     <div className="flex-1 h-2 rounded bg-[#E8E8ED] dark:bg-[#2B2B34] overflow-hidden">
-                      <div className="h-full bg-[#7656D6]" style={{ width: `${repo.healthScore ?? 0}%` }} />
+                      <div className="h-full bg-[#1E7A5A]" style={{ width: `${repo.healthScore ?? 0}%` }} />
                     </div>
                     <span className="font-mono text-xs font-semibold tabular-nums w-12 text-right">
                       {repo.healthScore !== null ? `${repo.healthScore}/100` : '—'}

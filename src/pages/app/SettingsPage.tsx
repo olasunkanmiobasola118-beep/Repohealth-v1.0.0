@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Github, Moon, Sun } from 'lucide-react';
+import { Github, KeyRound, Moon, Sun } from 'lucide-react';
 import { AppShell } from '../../components/AppShell';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
@@ -9,7 +9,12 @@ export function SettingsPage() {
   const { theme, setTheme } = useTheme();
   const [wsName, setWsName] = useState(session?.workspace.name || '');
   const [saving, setSaving] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [savingPassword, setSavingPassword] = useState(false);
+  const [passwordMsg, setPasswordMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   useEffect(() => {
     if (session?.workspace.name) {
@@ -27,11 +32,51 @@ export function SettingsPage() {
         body: JSON.stringify({ name: wsName }),
       });
       await refreshSession();
-      setMsg('Workspace name updated.');
+      setMsg({ ok: true, text: 'Workspace name updated.' });
     } catch (err) {
-      setMsg(err instanceof Error ? err.message : 'Update failed.');
+      setMsg({ ok: false, text: err instanceof Error ? err.message : 'Update failed.' });
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleSetPassword = async (e: FormEvent) => {
+    e.preventDefault();
+    setPasswordMsg(null);
+    if (newPassword.length < 8) {
+      setPasswordMsg({ ok: false, text: 'Password must be at least 8 characters.' });
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordMsg({ ok: false, text: 'New password and confirmation do not match.' });
+      return;
+    }
+    setSavingPassword(true);
+    try {
+      await apiFetch('/api/auth/set-password', {
+        method: 'POST',
+        body: JSON.stringify({
+          currentPassword: session?.user.hasPassword ? currentPassword : undefined,
+          newPassword,
+        }),
+      });
+      await refreshSession();
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setPasswordMsg({
+        ok: true,
+        text: session?.user.hasPassword
+          ? 'Sign-in password updated.'
+          : 'Password saved. You can now sign in with email and password as well as Google.',
+      });
+    } catch (err) {
+      setPasswordMsg({
+        ok: false,
+        text: err instanceof Error ? err.message : 'Failed to update password.',
+      });
+    } finally {
+      setSavingPassword(false);
     }
   };
 
@@ -40,9 +85,9 @@ export function SettingsPage() {
     try {
       await apiFetch('/api/github/disconnect', { method: 'POST' });
       await refreshSession();
-      setMsg('GitHub integration disconnected.');
+      setMsg({ ok: true, text: 'GitHub integration disconnected.' });
     } catch (err) {
-      setMsg(err instanceof Error ? err.message : 'Failed to disconnect GitHub.');
+      setMsg({ ok: false, text: err instanceof Error ? err.message : 'Failed to disconnect GitHub.' });
     }
   };
 
@@ -51,7 +96,7 @@ export function SettingsPage() {
       <div className="max-w-3xl space-y-6">
         <div className="p-6 rounded-lg border border-[#E8E8ED] dark:border-[#2B2B34] space-y-4">
           <h2 className="font-display text-base font-semibold">Profile &amp; Workspace</h2>
-          <div className="text-xs text-[#777783] space-y-1">
+          <div className="text-xs text-[#777783] dark:text-[#9898A6] space-y-1">
             <div>Account: <span className="text-[#17171C] dark:text-[#F4F4F6] font-medium">{session?.user.email}</span></div>
             <div>Role: <span className="capitalize font-medium">{session?.user.role}</span></div>
           </div>
@@ -72,7 +117,93 @@ export function SettingsPage() {
               {saving ? 'Saving...' : 'Save Workspace'}
             </button>
           </form>
-          {msg ? <div className="text-xs text-[#7656D6]">{msg}</div> : null}
+          {msg ? (
+            <div
+              role={msg.ok ? 'status' : 'alert'}
+              className={`text-xs ${msg.ok ? 'text-[#165B43] dark:text-[#34D399]' : 'text-red-600 dark:text-red-400'}`}
+            >
+              {msg.text}
+            </div>
+          ) : null}
+        </div>
+
+        <div className="p-6 rounded-lg border border-[#E8E8ED] dark:border-[#2B2B34] space-y-4">
+          <div className="flex items-center gap-2">
+            <KeyRound className="h-4 w-4 text-[#165B43] dark:text-[#34D399]" />
+            <h2 className="font-display text-base font-semibold">Sign-In Password</h2>
+          </div>
+          <p className="text-xs text-[#555562] dark:text-[#9898A6]">
+            {session?.user.hasPassword
+              ? 'Email & password sign-in is enabled for this account. Update your password below.'
+              : 'This account currently uses Google Sign-In only. Set a password below so you can also sign in with your email on any deployment domain.'}
+          </p>
+          <form onSubmit={handleSetPassword} className="space-y-3 max-w-md">
+            {session?.user.hasPassword ? (
+              <div>
+                <label htmlFor="settings-current-pw" className="block text-xs font-medium mb-1">
+                  Current password
+                </label>
+                <input
+                  id="settings-current-pw"
+                  type="password"
+                  required
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full px-3 py-2 rounded-md border border-[#E8E8ED] dark:border-[#2B2B34] bg-white dark:bg-[#19191F] text-sm"
+                />
+              </div>
+            ) : null}
+            <div>
+              <label htmlFor="settings-new-pw" className="block text-xs font-medium mb-1">
+                New password (min 8 characters)
+              </label>
+              <input
+                id="settings-new-pw"
+                type="password"
+                required
+                minLength={8}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="••••••••"
+                className="w-full px-3 py-2 rounded-md border border-[#E8E8ED] dark:border-[#2B2B34] bg-white dark:bg-[#19191F] text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="settings-confirm-pw" className="block text-xs font-medium mb-1">
+                Confirm password
+              </label>
+              <input
+                id="settings-confirm-pw"
+                type="password"
+                required
+                minLength={8}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="••••••••"
+                className="w-full px-3 py-2 rounded-md border border-[#E8E8ED] dark:border-[#2B2B34] bg-white dark:bg-[#19191F] text-sm"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={savingPassword}
+              className="glass-btn-primary px-4 py-2 rounded-lg text-xs font-semibold"
+            >
+              {savingPassword
+                ? 'Saving...'
+                : session?.user.hasPassword
+                  ? 'Update Password'
+                  : 'Set Sign-In Password'}
+            </button>
+          </form>
+          {passwordMsg ? (
+            <div
+              role="status"
+              className={`text-xs ${passwordMsg.ok ? 'text-[#12B76A]' : 'text-red-600 dark:text-red-400'}`}
+            >
+              {passwordMsg.text}
+            </div>
+          ) : null}
         </div>
 
         <div className="p-6 rounded-lg border border-[#E8E8ED] dark:border-[#2B2B34] space-y-4">
@@ -103,7 +234,7 @@ export function SettingsPage() {
 
         <div className="p-6 rounded-lg border border-[#E8E8ED] dark:border-[#2B2B34] space-y-3">
           <div className="flex items-center gap-2">
-            <Github className="h-4 w-4 text-[#7656D6]" />
+            <Github className="h-4 w-4 text-[#165B43] dark:text-[#34D399]" />
             <h2 className="font-display text-base font-semibold">GitHub Connection</h2>
           </div>
           {session?.github.connected ? (
@@ -118,7 +249,7 @@ export function SettingsPage() {
               </button>
             </div>
           ) : (
-            <div className="text-xs text-[#777783] space-y-1.5">
+            <div className="text-xs text-[#777783] dark:text-[#9898A6] space-y-1.5">
               <p>No GitHub Personal Access Token is connected for this workspace.</p>
               <p>Public GitHub repositories can be imported directly by owner/name on the Repositories page, or you can add a Personal Access Token there for private repositories and Pull Requests.</p>
             </div>

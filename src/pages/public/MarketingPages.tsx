@@ -37,7 +37,7 @@ export function FeaturesPage() {
           ))}
         </div>
         <div className="mt-10">
-          <Link to="/login" className="glass-btn-primary inline-flex px-5 py-2.5 rounded-lg text-sm font-semibold">
+          <Link to="/register" className="glass-btn-primary inline-flex px-5 py-2.5 rounded-lg text-sm font-semibold">
             Launch workspace
           </Link>
         </div>

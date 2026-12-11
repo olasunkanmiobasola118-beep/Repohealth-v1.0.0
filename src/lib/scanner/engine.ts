@@ -75,6 +75,7 @@ export interface ScanExecutionResult {
   dependencies: DependencyRecord[];
   architecture: ArchitectureGraph;
   scoreBreakdown: ScoreBreakdown;
+  signals: RepoSignalsInput;
   languages: Record<string, number>;
   filesAnalyzed: number;
   skippedChecks: string[];
@@ -126,8 +127,10 @@ function detectLanguage(filePath: string): string {
   if (ext === '.rs') return 'Rust';
   if (ext === '.java') return 'Java';
   if (ext === '.rb') return 'Ruby';
+  if (ext === '.php') return 'PHP';
   if (ext === '.sql') return 'SQL';
-  if (ext === '.json' || ext === '.yml' || ext === '.yaml') return 'Config';
+  if (ext === '.sh') return 'Shell';
+  if (ext === '.json' || ext === '.yml' || ext === '.yaml' || ext === '.toml') return 'Config';
   return 'Other';
 }
 
@@ -207,7 +210,7 @@ const SECURITY_AND_QUALITY_RULES: PatternRule[] = [
     severity: 'high',
     confidence: 'potential',
     scannerEngine: 'secret-scanner',
-    regex: /(?:api_key|apiKey|jwt_secret|jwtSecret|db_password|dbPassword|client_secret|secret_key)\s*[:=]\s*['"`][A-Za-z0-9_\-./+=]{12,}['"`]/,
+    regex: /(?:api_key|apiKey|jwt_secret|jwtSecret|db_password|dbPassword|client_secret|clientSecret|secret_key|secretKey|private_key|privateKey)\s*[:=]\s*['"`][A-Za-z0-9_\-./+=]{12,}['"`]/,
     ignoreTests: true,
     description: 'A credential-like variable is assigned a static string literal instead of reading from environment secrets.',
     whyItMatters: 'Hardcoded secrets remain in git history and are shared across environments.',
@@ -363,7 +366,10 @@ function redactLineSecrets(text: string): string {
   return text
     .replace(/\b(AKIA|ASIA)[0-9A-Z]{16}\b/g, '$1****************')
     .replace(/\b(ghp_|github_pat_)[A-Za-z0-9_]{10,}/g, '$1[REDACTED]')
-    .replace(/(secret|password|api_key|apiKey|token)\s*[:=]\s*(['"`])[^'"`]{8,}\2/gi, '$1: $2[REDACTED]$2');
+    .replace(
+      /([A-Za-z0-9_]*(?:secret|password|api_key|apiKey|token|credential|private_key)[A-Za-z0-9_]*)\s*([:=])\s*(['"`])[^'"`]{6,}\3/gi,
+      '$1$2 $3[REDACTED]$3'
+    );
 }
 
 function estimateComplexity(content: string): { maxFnLines: number; cyclomatic: number } {
@@ -378,22 +384,44 @@ function estimateComplexity(content: string): { maxFnLines: number; cyclomatic: 
   let maxFnLines = 0;
   let currentFnStart = -1;
   let braceDepth = 0;
+  let sawOpeningBrace = false;
+  let isPythonDef = false;
+
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
+    if (currentFnStart !== -1 && isPythonDef && !sawOpeningBrace && i > currentFnStart) {
+      const trimmed = line.trim();
+      if (trimmed.length > 0 && /^\S/.test(line) && !/^(#|@|\)|\]|\})/.test(trimmed)) {
+        maxFnLines = Math.max(maxFnLines, i - currentFnStart);
+        currentFnStart = -1;
+        isPythonDef = false;
+      }
+    }
+
     if (currentFnStart === -1 && /\b(function|async\s+function|def\s+\w+)\b|=>\s*\{/.test(line)) {
       currentFnStart = i;
       braceDepth = 0;
+      sawOpeningBrace = false;
+      isPythonDef = /\bdef\s+\w+/.test(line) && !line.includes('{');
     }
-    if (currentFnStart !== -1) {
+
+    if (currentFnStart !== -1 && !isPythonDef) {
       const opens = (line.match(/\{/g) || []).length;
       const closes = (line.match(/\}/g) || []).length;
+      if (opens > 0) sawOpeningBrace = true;
       braceDepth += opens - closes;
-      if (braceDepth <= 0 && i > currentFnStart + 1) {
+      if (sawOpeningBrace && braceDepth <= 0) {
         maxFnLines = Math.max(maxFnLines, i - currentFnStart + 1);
         currentFnStart = -1;
+        sawOpeningBrace = false;
       }
     }
   }
+
+  if (currentFnStart !== -1 && isPythonDef) {
+    maxFnLines = Math.max(maxFnLines, lines.length - currentFnStart);
+  }
+
   return { maxFnLines, cyclomatic };
 }
 
@@ -514,16 +542,22 @@ function resolveRelativeImport(fromPath: string, importSpec: string, fileSet: Se
     else fromParts.push(seg);
   }
   const base = fromParts.join('/');
+  const stripped = base.replace(/\.(mjs|cjs|jsx|js)$/i, '');
   const candidates = [
     base,
     `${base}.ts`,
     `${base}.tsx`,
     `${base}.js`,
     `${base}.jsx`,
+    `${base}.mjs`,
+    `${base}.cjs`,
     `${base}.py`,
     `${base}/index.ts`,
     `${base}/index.tsx`,
     `${base}/index.js`,
+    ...(stripped !== base
+      ? [`${stripped}.ts`, `${stripped}.tsx`, `${stripped}.js`, `${stripped}.jsx`]
+      : []),
   ];
   for (const c of candidates) {
     if (fileSet.has(c)) return c;
@@ -842,7 +876,7 @@ export async function runDeterministicScan(
     outdatedDependencyCount: dependencies.filter((d) => Boolean(d.outdatedHint)).length,
   };
 
-  if (!signals.hasTests && (options.scanType === 'full' || options.scanType === 'architecture')) {
+  if (rawFiles.length > 0 && !signals.hasTests && runArch) {
     const targetPath = allPaths.includes('package.json') ? 'package.json' : (allPaths[0] || 'README.md');
     findings.push({
       fingerprint: makeFingerprint('ARCH-NO-TESTS', 'repository', 1, 'no-tests'),
@@ -868,6 +902,7 @@ export async function runDeterministicScan(
     dependencies,
     architecture,
     scoreBreakdown,
+    signals,
     languages,
     filesAnalyzed: analyzableFiles.length,
     skippedChecks,

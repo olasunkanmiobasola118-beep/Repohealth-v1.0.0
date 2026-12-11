@@ -33,8 +33,13 @@ import {
 import {
   AuthRequestError,
   authenticateLocalAccount,
+  getUserPasswordStatus,
+  isDatabaseConnectionError,
   registerLocalAccount,
   requireAuth,
+  resolveOptionalAuthContext,
+  setPasswordForAccount,
+  type AuthContext,
   type AuthenticatedRequest,
 } from './auth.ts';
 import { decryptSecret, encryptSecret } from './crypto.ts';
@@ -49,10 +54,36 @@ import {
   listUserGitHubRepos,
 } from './github.ts';
 import { executeScanJob } from './scan-runner.ts';
+import { isSafeRepoRelativePath, isValidBranchName, validateExternalHttpsUrl } from './url-guard.ts';
+
+const ALLOWED_PROVIDER_KEYS = new Set(['gemini', 'gemma', 'deepseek', 'openai_compatible']);
+const ALLOWED_SCAN_TYPES = new Set(['full', 'security', 'quality', 'dependency', 'architecture', 'custom']);
+const SCAN_TYPE_ALIASES: Record<string, ScanType> = {
+  dependencies: 'dependency',
+  quick: 'full',
+};
+const ALLOWED_ANALYZERS = new Set([
+  'secret-scanner',
+  'static-ast',
+  'osv-audit',
+  'complexity-analyzer',
+  'architecture-analyzer',
+]);
+const ALLOWED_REPORT_TYPES = new Set(['health', 'security', 'scan_summary']);
 
 function parsePositiveInt(val: unknown): number | null {
   const num = Number(val);
   return Number.isInteger(num) && num > 0 ? num : null;
+}
+
+function requireAdminRole(req: AuthenticatedRequest, res: import('express').Response, next: import('express').NextFunction) {
+  const role = req.authCtx?.role;
+  if (role !== 'owner' && role !== 'admin') {
+    return res.status(403).json({
+      error: 'Forbidden: Workspace owner or administrator permissions are required for this action.',
+    });
+  }
+  next();
 }
 
 async function resolveFileContentForRepo(
@@ -73,18 +104,48 @@ async function resolveFileContentForRepo(
 export function createApiRouter(): Router {
   const router = Router();
 
-  // Simple sliding-window rate limiter per IP
+  // Simple sliding-window rate limiter per IP with bounded map cleanup
   const hits = new Map<string, { count: number; resetAt: number }>();
-  router.use((req, res, next) => {
-    const key = req.ip || 'global';
+  const authHits = new Map<string, { count: number; resetAt: number }>();
+
+  function consumeBucket(
+    map: Map<string, { count: number; resetAt: number }>,
+    key: string,
+    limit: number,
+    windowMs: number
+  ): boolean {
     const now = Date.now();
-    const bucket = hits.get(key);
+    if (map.size > 1000) {
+      for (const [k, v] of map.entries()) {
+        if (v.resetAt < now) map.delete(k);
+      }
+    }
+    const bucket = map.get(key);
     if (!bucket || bucket.resetAt < now) {
-      hits.set(key, { count: 1, resetAt: now + 60_000 });
-      return next();
+      map.set(key, { count: 1, resetAt: now + windowMs });
+      return true;
     }
     bucket.count += 1;
-    if (bucket.count > 240) {
+    return bucket.count <= limit;
+  }
+
+  function authRateLimit(req: import('express').Request, res: import('express').Response, next: import('express').NextFunction) {
+    const ip = req.ip || 'global';
+    const emailKey = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase().slice(0, 120) : '';
+    const windowMs = 15 * 60_000;
+    const ipAllowed = consumeBucket(authHits, `ip:${ip}`, 25, windowMs);
+    const pairAllowed = emailKey ? consumeBucket(authHits, `pair:${ip}:${emailKey}`, 10, windowMs) : true;
+    if (!ipAllowed || !pairAllowed) {
+      return res.status(429).json({
+        error: 'Too many authentication attempts. Please wait 15 minutes before trying again.',
+      });
+    }
+    next();
+  }
+
+  router.use((req, res, next) => {
+    const key = req.ip || 'global';
+    if (!consumeBucket(hits, key, 240, 60_000)) {
       return res.status(429).json({ error: 'Rate limit exceeded. Please wait briefly.' });
     }
     next();
@@ -94,13 +155,37 @@ export function createApiRouter(): Router {
     res.json({ status: 'ok', service: 'repo-health', timestamp: new Date().toISOString() });
   });
 
+  function setSessionCookie(req: import('express').Request, res: import('express').Response, token: string) {
+    const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
+    res.cookie('rh_session', token, {
+      httpOnly: true,
+      sameSite: isHttps ? 'none' : 'lax',
+      secure: isHttps,
+      partitioned: isHttps,
+      path: '/',
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+    });
+  }
+
+  function clearSessionCookie(req: import('express').Request, res: import('express').Response) {
+    const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
+    res.clearCookie('rh_session', {
+      httpOnly: true,
+      sameSite: isHttps ? 'none' : 'lax',
+      secure: isHttps,
+      partitioned: isHttps,
+      path: '/',
+    });
+  }
+
   // Public Authentication Routes (Email/Password)
-  router.post('/auth/register', async (req, res) => {
+  router.post('/auth/register', authRateLimit, async (req, res) => {
     try {
       const name = String(req.body?.name || '');
       const email = String(req.body?.email || '');
       const password = String(req.body?.password || '');
       const { token, authCtx } = await registerLocalAccount({ name, email, password });
+      setSessionCookie(req, res, token);
       res.status(201).json({
         token,
         user: {
@@ -118,16 +203,23 @@ export function createApiRouter(): Router {
       if (error instanceof AuthRequestError) {
         return res.status(error.status).json({ error: error.message });
       }
+      if (isDatabaseConnectionError(error)) {
+        console.error('Register DB error:', error);
+        return res.status(503).json({
+          error: 'Service is temporarily unavailable. Please try again in a moment.',
+        });
+      }
       console.error('Register error:', error);
       res.status(500).json({ error: 'Unable to create account right now. Please try again.' });
     }
   });
 
-  router.post('/auth/login', async (req, res) => {
+  router.post('/auth/login', authRateLimit, async (req, res) => {
     try {
       const email = String(req.body?.email || '');
       const password = String(req.body?.password || '');
       const { token, authCtx } = await authenticateLocalAccount({ email, password });
+      setSessionCookie(req, res, token);
       res.json({
         token,
         user: {
@@ -145,51 +237,107 @@ export function createApiRouter(): Router {
       if (error instanceof AuthRequestError) {
         return res.status(error.status).json({ error: error.message });
       }
+      if (isDatabaseConnectionError(error)) {
+        console.error('Login DB error:', error);
+        return res.status(503).json({
+          error: 'Service is temporarily unavailable. Please try again in a moment.',
+        });
+      }
       console.error('Login error:', error);
       res.status(500).json({ error: 'Unable to sign in right now. Please try again.' });
+    }
+  });
+
+  router.post('/auth/logout', (req, res) => {
+    clearSessionCookie(req, res);
+    res.json({ ok: true });
+  });
+
+  router.post('/auth/set-password', authRateLimit, requireAuth, async (req: AuthenticatedRequest, res) => {
+    try {
+      const ctx = req.authCtx!;
+      const currentPassword =
+        typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : undefined;
+      const newPassword = String(req.body?.newPassword || '');
+      await setPasswordForAccount({
+        uid: ctx.uid,
+        currentPassword,
+        newPassword,
+      });
+      res.json({ ok: true, hasPassword: true });
+    } catch (error) {
+      if (error instanceof AuthRequestError) {
+        return res.status(error.status).json({ error: error.message });
+      }
+      console.error('Set password error:', error);
+      res.status(500).json({ error: 'Failed to update sign-in password.' });
+    }
+  });
+
+  async function buildSessionBootstrapPayload(ctx: AuthContext) {
+    const hasPassword = await getUserPasswordStatus(ctx.uid);
+    const [gh] = await db
+      .select({
+        id: githubInstallations.id,
+        githubUsername: githubInstallations.githubUsername,
+        avatarUrl: githubInstallations.avatarUrl,
+        scopes: githubInstallations.scopes,
+        connectedAt: githubInstallations.connectedAt,
+      })
+      .from(githubInstallations)
+      .where(eq(githubInstallations.workspaceId, ctx.workspaceId));
+
+    const unreadNotifs = await db
+      .select()
+      .from(notifications)
+      .where(and(eq(notifications.workspaceId, ctx.workspaceId), eq(notifications.isRead, false)));
+
+    const [prefs] = await db
+      .select()
+      .from(aiModelPreferences)
+      .where(eq(aiModelPreferences.workspaceId, ctx.workspaceId));
+
+    return {
+      user: {
+        uid: ctx.uid,
+        email: ctx.email,
+        name: ctx.name,
+        role: ctx.role,
+        hasPassword,
+      },
+      workspace: {
+        id: ctx.workspaceId,
+        name: ctx.workspaceName,
+      },
+      github: gh ? { connected: true, ...gh } : { connected: false },
+      unreadNotifications: unreadNotifs.length,
+      aiPreferences: prefs || null,
+    };
+  }
+
+  // Quiet optional session check for unauthenticated landing/login hydration
+  router.get('/auth/session', async (req, res) => {
+    try {
+      const ctx = await resolveOptionalAuthContext(req);
+      if (!ctx) {
+        return res.json({ authenticated: false, session: null });
+      }
+      const session = await buildSessionBootstrapPayload(ctx);
+      return res.json({ authenticated: true, session });
+    } catch (error) {
+      if (isDatabaseConnectionError(error)) {
+        return res.json({ authenticated: false, session: null });
+      }
+      console.error('Optional session check error:', error);
+      return res.status(500).json({ error: 'Failed to check session status.' });
     }
   });
 
   // Auth / Workspace Bootstrap
   router.get('/session/bootstrap', requireAuth, async (req: AuthenticatedRequest, res) => {
     try {
-      const ctx = req.authCtx!;
-      const [gh] = await db
-        .select({
-          id: githubInstallations.id,
-          githubUsername: githubInstallations.githubUsername,
-          avatarUrl: githubInstallations.avatarUrl,
-          scopes: githubInstallations.scopes,
-          connectedAt: githubInstallations.connectedAt,
-        })
-        .from(githubInstallations)
-        .where(eq(githubInstallations.workspaceId, ctx.workspaceId));
-
-      const unreadNotifs = await db
-        .select()
-        .from(notifications)
-        .where(and(eq(notifications.workspaceId, ctx.workspaceId), eq(notifications.isRead, false)));
-
-      const [prefs] = await db
-        .select()
-        .from(aiModelPreferences)
-        .where(eq(aiModelPreferences.workspaceId, ctx.workspaceId));
-
-      res.json({
-        user: {
-          uid: ctx.uid,
-          email: ctx.email,
-          name: ctx.name,
-          role: ctx.role,
-        },
-        workspace: {
-          id: ctx.workspaceId,
-          name: ctx.workspaceName,
-        },
-        github: gh ? { connected: true, ...gh } : { connected: false },
-        unreadNotifications: unreadNotifs.length,
-        aiPreferences: prefs || null,
-      });
+      const payload = await buildSessionBootstrapPayload(req.authCtx!);
+      res.json(payload);
     } catch (error) {
       console.error('Bootstrap error:', error);
       res.status(500).json({ error: 'Failed to load workspace session.' });
@@ -241,7 +389,7 @@ export function createApiRouter(): Router {
   });
 
   // GitHub Access Token & Repository Import
-  router.post('/github/token', requireAuth, async (req: AuthenticatedRequest, res) => {
+  router.post('/github/token', requireAuth, requireAdminRole, async (req: AuthenticatedRequest, res) => {
     try {
       const token = String(req.body?.token || '').trim();
       if (!token) {
@@ -291,7 +439,7 @@ export function createApiRouter(): Router {
     }
   });
 
-  router.post('/github/disconnect', requireAuth, async (req: AuthenticatedRequest, res) => {
+  router.post('/github/disconnect', requireAuth, requireAdminRole, async (req: AuthenticatedRequest, res) => {
     try {
       await db
         .delete(githubInstallations)
@@ -316,12 +464,15 @@ export function createApiRouter(): Router {
       }
 
       const wsId = req.authCtx!.workspaceId;
-      const existing = await db
+      const existingRepos = await db
         .select()
         .from(repositories)
-        .where(and(eq(repositories.workspaceId, wsId), eq(repositories.fullName, cleaned)));
-      if (existing.length > 0) {
-        return res.json({ repository: existing[0], alreadyConnected: true });
+        .where(eq(repositories.workspaceId, wsId));
+      const existingByInput = existingRepos.find(
+        (r) => r.fullName.toLowerCase() === cleaned.toLowerCase()
+      );
+      if (existingByInput) {
+        return res.json({ repository: existingByInput, alreadyConnected: true });
       }
 
       const [gh] = await db
@@ -331,7 +482,13 @@ export function createApiRouter(): Router {
       const token = decryptSecret(gh?.encryptedToken);
 
       const meta = await fetchGitHubRepoMetadata(cleaned, token || undefined);
-      const branches = await fetchGitHubBranches(cleaned, token || undefined);
+      const existingByCanonical = existingRepos.find(
+        (r) => r.fullName.toLowerCase() === meta.fullName.toLowerCase()
+      );
+      if (existingByCanonical) {
+        return res.json({ repository: existingByCanonical, alreadyConnected: true });
+      }
+      const branches = await fetchGitHubBranches(meta.fullName, token || undefined);
 
       const [repo] = await db
         .insert(repositories)
@@ -413,10 +570,27 @@ export function createApiRouter(): Router {
 
       const [branches, scans, repoFindings, history, config] = await Promise.all([
         db.select().from(repositoryBranches).where(eq(repositoryBranches.repositoryId, repoId)),
-        db.select().from(scanJobs).where(eq(scanJobs.repositoryId, repoId)).orderBy(desc(scanJobs.createdAt)).limit(10),
-        db.select().from(findings).where(eq(findings.repositoryId, repoId)).orderBy(desc(findings.createdAt)),
-        db.select().from(healthScoreHistory).where(eq(healthScoreHistory.repositoryId, repoId)).orderBy(desc(healthScoreHistory.recordedAt)).limit(12),
-        db.select().from(scanConfigurations).where(eq(scanConfigurations.repositoryId, repoId)),
+        db
+          .select()
+          .from(scanJobs)
+          .where(and(eq(scanJobs.repositoryId, repoId), eq(scanJobs.workspaceId, wsId)))
+          .orderBy(desc(scanJobs.createdAt))
+          .limit(10),
+        db
+          .select()
+          .from(findings)
+          .where(and(eq(findings.repositoryId, repoId), eq(findings.workspaceId, wsId)))
+          .orderBy(desc(findings.createdAt)),
+        db
+          .select()
+          .from(healthScoreHistory)
+          .where(and(eq(healthScoreHistory.repositoryId, repoId), eq(healthScoreHistory.workspaceId, wsId)))
+          .orderBy(desc(healthScoreHistory.recordedAt))
+          .limit(12),
+        db
+          .select()
+          .from(scanConfigurations)
+          .where(and(eq(scanConfigurations.repositoryId, repoId), eq(scanConfigurations.workspaceId, wsId))),
       ]);
 
       const [gh] = await db
@@ -424,10 +598,12 @@ export function createApiRouter(): Router {
         .from(githubInstallations)
         .where(eq(githubInstallations.workspaceId, wsId));
       const token = decryptSecret(gh?.encryptedToken);
-      const [pullRequests, commits] = await Promise.all([
+      const [prRes, commitRes] = await Promise.allSettled([
         fetchGitHubPullRequests(repo.fullName, token || undefined),
         fetchGitHubCommits(repo.fullName, repo.defaultBranch, token || undefined),
       ]);
+      const pullRequests = prRes.status === 'fulfilled' ? prRes.value : [];
+      const commits = commitRes.status === 'fulfilled' ? commitRes.value : [];
 
       res.json({
         repository: repo,
@@ -445,13 +621,15 @@ export function createApiRouter(): Router {
     }
   });
 
-  router.delete('/repositories/:id', requireAuth, async (req: AuthenticatedRequest, res) => {
+  router.delete('/repositories/:id', requireAuth, requireAdminRole, async (req: AuthenticatedRequest, res) => {
     try {
       const repoId = parsePositiveInt(req.params.id);
       if (!repoId) return res.status(400).json({ error: 'Invalid repository ID.' });
-      await db
+      const deleted = await db
         .delete(repositories)
-        .where(and(eq(repositories.id, repoId), eq(repositories.workspaceId, req.authCtx!.workspaceId)));
+        .where(and(eq(repositories.id, repoId), eq(repositories.workspaceId, req.authCtx!.workspaceId)))
+        .returning({ id: repositories.id });
+      if (deleted.length === 0) return res.status(404).json({ error: 'Repository not found.' });
       res.json({ ok: true });
     } catch (error) {
       console.error('Delete repository error:', error);
@@ -489,7 +667,10 @@ export function createApiRouter(): Router {
         .from(scanJobs)
         .where(and(eq(scanJobs.id, scanId), eq(scanJobs.workspaceId, req.authCtx!.workspaceId)));
       if (!scan) return res.status(404).json({ error: 'Scan job not found.' });
-      const scanFindings = await db.select().from(findings).where(eq(findings.scanJobId, scanId));
+      const scanFindings = await db
+        .select()
+        .from(findings)
+        .where(and(eq(findings.scanJobId, scanId), eq(findings.workspaceId, req.authCtx!.workspaceId)));
       res.json({ scan, findings: scanFindings });
     } catch (error) {
       console.error('Get scan error:', error);
@@ -502,11 +683,22 @@ export function createApiRouter(): Router {
       const wsId = req.authCtx!.workspaceId;
       const repositoryId = parsePositiveInt(req.body.repositoryId);
       if (!repositoryId) return res.status(400).json({ error: 'Select a valid repository to scan.' });
-      const branch = String(req.body.branch || 'main');
-      const scanType = (String(req.body.scanType || 'full') as ScanType);
+      const branch = String(req.body.branch || 'main').trim();
+      if (!isValidBranchName(branch)) {
+        return res.status(400).json({ error: 'Invalid branch name.' });
+      }
+      const rawScanType = String(req.body.scanType || 'full').trim().toLowerCase();
+      const normalizedScanType = SCAN_TYPE_ALIASES[rawScanType] || rawScanType;
+      if (!ALLOWED_SCAN_TYPES.has(normalizedScanType)) {
+        return res.status(400).json({ error: 'Invalid scan type requested.' });
+      }
+      const scanType = normalizedScanType as ScanType;
       const enabledAnalyzers = Array.isArray(req.body.enabledAnalyzers)
-        ? req.body.enabledAnalyzers.map(String)
+        ? req.body.enabledAnalyzers.map((item: unknown) => String(item)).filter((a: string) => ALLOWED_ANALYZERS.has(a))
         : undefined;
+      if (scanType === 'custom' && (!enabledAnalyzers || enabledAnalyzers.length === 0)) {
+        return res.status(400).json({ error: 'Select at least one analyzer for a custom scan.' });
+      }
 
       const [repo] = await db
         .select()
@@ -522,7 +714,7 @@ export function createApiRouter(): Router {
           branch,
           scanType,
           status: 'queued',
-          currentStage: 'Queued for background execution',
+          currentStage: 'Queued',
           progressPct: 5,
         })
         .returning();
@@ -531,7 +723,7 @@ export function createApiRouter(): Router {
       const existingCfg = await db
         .select()
         .from(scanConfigurations)
-        .where(eq(scanConfigurations.repositoryId, repositoryId));
+        .where(and(eq(scanConfigurations.repositoryId, repositoryId), eq(scanConfigurations.workspaceId, wsId)));
       if (existingCfg.length > 0) {
         await db
           .update(scanConfigurations)
@@ -540,7 +732,7 @@ export function createApiRouter(): Router {
             enabledAnalyzers: enabledAnalyzers || existingCfg[0].enabledAnalyzers,
             updatedAt: new Date(),
           })
-          .where(eq(scanConfigurations.id, existingCfg[0].id));
+          .where(and(eq(scanConfigurations.id, existingCfg[0].id), eq(scanConfigurations.workspaceId, wsId)));
       } else {
         await db.insert(scanConfigurations).values({
           workspaceId: wsId,
@@ -695,7 +887,7 @@ export function createApiRouter(): Router {
       const [latestScan] = await db
         .select()
         .from(scanJobs)
-        .where(and(eq(scanJobs.repositoryId, targetRepo.id), eq(scanJobs.status, 'completed')))
+        .where(and(eq(scanJobs.repositoryId, targetRepo.id), eq(scanJobs.workspaceId, wsId), eq(scanJobs.status, 'completed')))
         .orderBy(desc(scanJobs.completedAt))
         .limit(1);
 
@@ -747,10 +939,13 @@ export function createApiRouter(): Router {
     }
   });
 
-  router.put('/ai/providers/:key', requireAuth, async (req: AuthenticatedRequest, res) => {
+  router.put('/ai/providers/:key', requireAuth, requireAdminRole, async (req: AuthenticatedRequest, res) => {
     try {
       const wsId = req.authCtx!.workspaceId;
-      const providerKey = String(req.params.key);
+      const providerKey = String(req.params.key || '').trim();
+      if (!ALLOWED_PROVIDER_KEYS.has(providerKey)) {
+        return res.status(400).json({ error: 'Unsupported AI provider key.' });
+      }
       const { baseUrl, defaultModel, apiKey, isEnabled } = req.body as {
         baseUrl?: string;
         defaultModel?: string;
@@ -767,14 +962,30 @@ export function createApiRouter(): Router {
       const updateFields: Partial<typeof aiProviders.$inferInsert> = {
         updatedAt: new Date(),
       };
-      if (typeof baseUrl === 'string') updateFields.baseUrl = baseUrl.trim();
+      if (typeof baseUrl === 'string') {
+        const trimmedUrl = baseUrl.trim();
+        if (trimmedUrl) {
+          try {
+            updateFields.baseUrl = validateExternalHttpsUrl(trimmedUrl).toString().replace(/\/+$/, '');
+          } catch (urlErr) {
+            return res.status(400).json({
+              error: urlErr instanceof Error ? urlErr.message : 'Invalid provider base URL.',
+            });
+          }
+        } else {
+          updateFields.baseUrl = '';
+        }
+      }
       if (typeof defaultModel === 'string' && defaultModel.trim()) updateFields.defaultModel = defaultModel.trim();
       if (typeof isEnabled === 'boolean') updateFields.isEnabled = isEnabled;
       if (typeof apiKey === 'string' && apiKey.trim() && providerKey !== 'gemini') {
         updateFields.encryptedApiKey = encryptSecret(apiKey.trim());
       }
 
-      await db.update(aiProviders).set(updateFields).where(eq(aiProviders.id, existing.id));
+      await db
+        .update(aiProviders)
+        .set(updateFields)
+        .where(and(eq(aiProviders.id, existing.id), eq(aiProviders.workspaceId, wsId)));
       res.json({ ok: true });
     } catch (error) {
       console.error('Update AI provider error:', error);
@@ -782,10 +993,13 @@ export function createApiRouter(): Router {
     }
   });
 
-  router.post('/ai/providers/:key/test', requireAuth, async (req: AuthenticatedRequest, res) => {
+  router.post('/ai/providers/:key/test', requireAuth, requireAdminRole, async (req: AuthenticatedRequest, res) => {
     try {
       const wsId = req.authCtx!.workspaceId;
-      const providerKey = String(req.params.key);
+      const providerKey = String(req.params.key || '').trim();
+      if (!ALLOWED_PROVIDER_KEYS.has(providerKey)) {
+        return res.status(400).json({ error: 'Unsupported AI provider key.' });
+      }
       const model = req.body.model ? String(req.body.model) : undefined;
       const result = await testAiProviderConnection({ workspaceId: wsId, providerKey, model });
 
@@ -805,7 +1019,7 @@ export function createApiRouter(): Router {
     }
   });
 
-  router.put('/ai/preferences', requireAuth, async (req: AuthenticatedRequest, res) => {
+  router.put('/ai/preferences', requireAuth, requireAdminRole, async (req: AuthenticatedRequest, res) => {
     try {
       const wsId = req.authCtx!.workspaceId;
       const {
@@ -818,15 +1032,21 @@ export function createApiRouter(): Router {
         sendPrivateCodeConsent,
       } = req.body;
 
+      for (const p of [diagnosisProvider, fixProvider, assistantProvider]) {
+        if (p !== undefined && (typeof p !== 'string' || !ALLOWED_PROVIDER_KEYS.has(p))) {
+          return res.status(400).json({ error: 'Invalid AI provider selection.' });
+        }
+      }
+
       const [updated] = await db
         .update(aiModelPreferences)
         .set({
           ...(diagnosisProvider ? { diagnosisProvider } : {}),
-          ...(diagnosisModel ? { diagnosisModel } : {}),
+          ...(diagnosisModel ? { diagnosisModel: String(diagnosisModel).trim() } : {}),
           ...(fixProvider ? { fixProvider } : {}),
-          ...(fixModel ? { fixModel } : {}),
+          ...(fixModel ? { fixModel: String(fixModel).trim() } : {}),
           ...(assistantProvider ? { assistantProvider } : {}),
-          ...(assistantModel ? { assistantModel } : {}),
+          ...(assistantModel ? { assistantModel: String(assistantModel).trim() } : {}),
           ...(typeof sendPrivateCodeConsent === 'boolean' ? { sendPrivateCodeConsent } : {}),
           updatedAt: new Date(),
         })
@@ -882,7 +1102,7 @@ export function createApiRouter(): Router {
       const [repo] = await db
         .select()
         .from(repositories)
-        .where(eq(repositories.id, finding.repositoryId));
+        .where(and(eq(repositories.id, finding.repositoryId), eq(repositories.workspaceId, wsId)));
       if (!repo) return res.status(404).json({ error: 'Repository not found.' });
 
       const [prefs] = await db
@@ -896,14 +1116,19 @@ export function createApiRouter(): Router {
         });
       }
 
-      const providerKey = String(req.body.provider || prefs?.diagnosisProvider || 'gemini');
+      const providerKey = String(req.body.provider || prefs?.diagnosisProvider || 'gemini').trim();
+      if (!ALLOWED_PROVIDER_KEYS.has(providerKey)) {
+        return res.status(400).json({ error: 'Unsupported AI provider.' });
+      }
       const model = String(req.body.model || prefs?.diagnosisModel || 'gemini-4-hydrogen');
 
       let fileContent = finding.codeExcerpt;
-      try {
-        fileContent = await resolveFileContentForRepo(wsId, repo, repo.defaultBranch, finding.filePath);
-      } catch {
-        // Fallback to code excerpt if file is virtual (e.g., repository-level finding)
+      if (isSafeRepoRelativePath(finding.filePath)) {
+        try {
+          fileContent = await resolveFileContentForRepo(wsId, repo, repo.defaultBranch, finding.filePath);
+        } catch {
+          // Fallback to code excerpt if file is unavailable
+        }
       }
 
       const diagnosis = await generateStructuredDiagnosis({
@@ -935,7 +1160,7 @@ export function createApiRouter(): Router {
         await db
           .update(findings)
           .set({ status: 'diagnosed', updatedAt: new Date() })
-          .where(eq(findings.id, finding.id));
+          .where(and(eq(findings.id, finding.id), eq(findings.workspaceId, wsId)));
       }
 
       res.status(201).json({ diagnosis: saved });
@@ -988,7 +1213,10 @@ export function createApiRouter(): Router {
         .where(and(eq(findings.id, findingId), eq(findings.workspaceId, wsId)));
       if (!finding) return res.status(404).json({ error: 'Finding not found.' });
 
-      const [repo] = await db.select().from(repositories).where(eq(repositories.id, finding.repositoryId));
+      const [repo] = await db
+        .select()
+        .from(repositories)
+        .where(and(eq(repositories.id, finding.repositoryId), eq(repositories.workspaceId, wsId)));
       if (!repo) return res.status(404).json({ error: 'Repository not found.' });
 
       const [prefs] = await db
@@ -1002,7 +1230,10 @@ export function createApiRouter(): Router {
         });
       }
 
-      const providerKey = String(req.body.provider || prefs?.fixProvider || 'gemini');
+      const providerKey = String(req.body.provider || prefs?.fixProvider || 'gemini').trim();
+      if (!ALLOWED_PROVIDER_KEYS.has(providerKey)) {
+        return res.status(400).json({ error: 'Unsupported AI provider.' });
+      }
       const model = String(req.body.model || prefs?.fixModel || 'gemini-4-hydrogen');
 
       if (finding.ruleId === 'ARCH-NO-TESTS') {
@@ -1032,12 +1263,18 @@ export function createApiRouter(): Router {
         fileContent: originalCode,
       });
 
+      if (!fixResult.proposedCode.trim() || fixResult.proposedCode === originalCode) {
+        return res.status(422).json({
+          error: 'No code changes were proposed for this file. Re-run AI diagnosis or try another model.',
+        });
+      }
+
       const unifiedDiff = buildUnifiedDiff(finding.filePath, originalCode, fixResult.proposedCode);
 
       const [existingDiag] = await db
         .select()
         .from(aiDiagnoses)
-        .where(eq(aiDiagnoses.findingId, finding.id))
+        .where(and(eq(aiDiagnoses.findingId, finding.id), eq(aiDiagnoses.workspaceId, wsId)))
         .orderBy(desc(aiDiagnoses.createdAt))
         .limit(1);
 
@@ -1062,7 +1299,7 @@ export function createApiRouter(): Router {
       await db
         .update(findings)
         .set({ status: 'patch_proposed', updatedAt: new Date() })
-        .where(eq(findings.id, finding.id));
+        .where(and(eq(findings.id, finding.id), eq(findings.workspaceId, wsId)));
 
       res.status(201).json({ fix: savedFix });
     } catch (error) {
@@ -1071,7 +1308,7 @@ export function createApiRouter(): Router {
     }
   });
 
-  router.post('/fixes/:id/approve', requireAuth, async (req: AuthenticatedRequest, res) => {
+  router.post('/fixes/:id/approve', requireAuth, requireAdminRole, async (req: AuthenticatedRequest, res) => {
     try {
       const wsId = req.authCtx!.workspaceId;
       const fixId = parsePositiveInt(req.params.id);
@@ -1090,13 +1327,13 @@ export function createApiRouter(): Router {
           approvedAt: new Date(),
           updatedAt: new Date(),
         })
-        .where(eq(proposedFixes.id, fixId))
+        .where(and(eq(proposedFixes.id, fixId), eq(proposedFixes.workspaceId, wsId)))
         .returning();
 
       await db
         .update(findings)
         .set({ status: 'approved', updatedAt: new Date() })
-        .where(eq(findings.id, fix.findingId));
+        .where(and(eq(findings.id, fix.findingId), eq(findings.workspaceId, wsId)));
 
       await db.insert(auditLogs).values({
         workspaceId: wsId,
@@ -1129,7 +1366,7 @@ export function createApiRouter(): Router {
       await db
         .update(findings)
         .set({ status: 'open', updatedAt: new Date() })
-        .where(eq(findings.id, updated.findingId));
+        .where(and(eq(findings.id, updated.findingId), eq(findings.workspaceId, wsId)));
 
       res.json({ fix: updated });
     } catch (error) {
@@ -1149,7 +1386,10 @@ export function createApiRouter(): Router {
         .where(and(eq(proposedFixes.id, fixId), eq(proposedFixes.workspaceId, wsId)));
       if (!fix) return res.status(404).json({ error: 'Fix record not found.' });
 
-      const [finding] = await db.select().from(findings).where(eq(findings.id, fix.findingId));
+      const [finding] = await db
+        .select()
+        .from(findings)
+        .where(and(eq(findings.id, fix.findingId), eq(findings.workspaceId, wsId)));
       if (!finding) return res.status(404).json({ error: 'Associated finding not found.' });
 
       // 1. Run baseline scan on originalCode & re-scan on proposedCode
@@ -1170,13 +1410,16 @@ export function createApiRouter(): Router {
           syntaxPassed = false;
           syntaxDetails = `Invalid JSON syntax: ${err instanceof Error ? err.message : 'parse error'}`;
         }
-      } else {
+      } else if (/\.(ts|tsx|js|jsx|mjs|cjs|go|rs|java|php)$/i.test(fix.filePath)) {
         const opens = (fix.proposedCode.match(/\{/g) || []).length;
         const closes = (fix.proposedCode.match(/\}/g) || []).length;
         if (opens !== closes) {
           syntaxPassed = false;
           syntaxDetails = `Unbalanced braces detected (${opens} opening vs ${closes} closing).`;
         }
+      } else if (!fix.proposedCode.trim()) {
+        syntaxPassed = false;
+        syntaxDetails = 'Proposed file contents cannot be empty.';
       }
 
       const baselineCounts = new Map<string, number>();
@@ -1248,13 +1491,13 @@ export function createApiRouter(): Router {
       await db
         .update(proposedFixes)
         .set({ status: nextFixStatus, updatedAt: new Date() })
-        .where(eq(proposedFixes.id, fix.id));
+        .where(and(eq(proposedFixes.id, fix.id), eq(proposedFixes.workspaceId, wsId)));
 
       if (passed) {
         await db
           .update(findings)
           .set({ status: 'verified_resolved', updatedAt: new Date() })
-          .where(eq(findings.id, finding.id));
+          .where(and(eq(findings.id, finding.id), eq(findings.workspaceId, wsId)));
       } else {
         await db.insert(notifications).values({
           workspaceId: wsId,
@@ -1273,7 +1516,7 @@ export function createApiRouter(): Router {
     }
   });
 
-  router.post('/fixes/:id/apply-pr', requireAuth, async (req: AuthenticatedRequest, res) => {
+  router.post('/fixes/:id/apply-pr', requireAuth, requireAdminRole, async (req: AuthenticatedRequest, res) => {
     try {
       const wsId = req.authCtx!.workspaceId;
       const fixId = parsePositiveInt(req.params.id);
@@ -1287,8 +1530,14 @@ export function createApiRouter(): Router {
       if (fix.status !== 'approved' && fix.status !== 'verified') {
         return res.status(400).json({ error: 'Explicit human approval is required before creating a Pull Request.' });
       }
+      if (!isSafeRepoRelativePath(fix.filePath)) {
+        return res.status(400).json({ error: 'Patch target path is invalid.' });
+      }
 
-      const [repo] = await db.select().from(repositories).where(eq(repositories.id, fix.repositoryId));
+      const [repo] = await db
+        .select()
+        .from(repositories)
+        .where(and(eq(repositories.id, fix.repositoryId), eq(repositories.workspaceId, wsId)));
       if (!repo) return res.status(404).json({ error: 'Repository not found.' });
 
       const [gh] = await db
@@ -1324,7 +1573,7 @@ export function createApiRouter(): Router {
           branchName: pr.branchName,
           updatedAt: new Date(),
         })
-        .where(eq(proposedFixes.id, fix.id))
+        .where(and(eq(proposedFixes.id, fix.id), eq(proposedFixes.workspaceId, wsId)))
         .returning();
 
       await db.insert(notifications).values({
@@ -1385,15 +1634,22 @@ export function createApiRouter(): Router {
         });
       }
 
-      const providerKey = String(req.body.provider || prefs?.assistantProvider || 'gemini');
+      const providerKey = String(req.body.provider || prefs?.assistantProvider || 'gemini').trim();
+      if (!ALLOWED_PROVIDER_KEYS.has(providerKey)) {
+        return res.status(400).json({ error: 'Unsupported AI provider.' });
+      }
       const model = String(req.body.model || prefs?.assistantModel || 'gemini-4-hydrogen');
 
       const [repoFindings, latestScan] = await Promise.all([
-        db.select().from(findings).where(eq(findings.repositoryId, repo.id)).limit(20),
+        db
+          .select()
+          .from(findings)
+          .where(and(eq(findings.repositoryId, repo.id), eq(findings.workspaceId, wsId)))
+          .limit(20),
         db
           .select()
           .from(scanJobs)
-          .where(and(eq(scanJobs.repositoryId, repo.id), eq(scanJobs.status, 'completed')))
+          .where(and(eq(scanJobs.repositoryId, repo.id), eq(scanJobs.workspaceId, wsId), eq(scanJobs.status, 'completed')))
           .orderBy(desc(scanJobs.completedAt))
           .limit(1),
       ]);
@@ -1413,6 +1669,7 @@ export function createApiRouter(): Router {
         ])
       ).slice(0, 5);
       for (const fp of candidatePaths) {
+        if (!isSafeRepoRelativePath(fp)) continue;
         try {
           const content = await resolveFileContentForRepo(wsId, repo, repo.defaultBranch, fp);
           contextFiles.push({ path: fp, content });
@@ -1562,8 +1819,16 @@ export function createApiRouter(): Router {
   router.post('/reports/generate', requireAuth, async (req: AuthenticatedRequest, res) => {
     try {
       const wsId = req.authCtx!.workspaceId;
-      const repositoryId = req.body.repositoryId ? parsePositiveInt(req.body.repositoryId) : null;
-      const reportType = String(req.body.reportType || 'health');
+      const rawRepoId = req.body.repositoryId;
+      const hasRepoParam = rawRepoId !== undefined && rawRepoId !== null && rawRepoId !== '';
+      const repositoryId = hasRepoParam ? parsePositiveInt(rawRepoId) : null;
+      if (hasRepoParam && !repositoryId) {
+        return res.status(400).json({ error: 'Invalid repository selection for report.' });
+      }
+      const reportType = String(req.body.reportType || 'health').trim();
+      if (!ALLOWED_REPORT_TYPES.has(reportType)) {
+        return res.status(400).json({ error: 'Invalid report type. Use health, security, or scan_summary.' });
+      }
 
       const [repos, allFindings, scans] = await Promise.all([
         db.select().from(repositories).where(eq(repositories.workspaceId, wsId)),
@@ -1572,6 +1837,9 @@ export function createApiRouter(): Router {
       ]);
 
       const targetRepo = repositoryId ? repos.find((r) => r.id === repositoryId) : null;
+      if (repositoryId && !targetRepo) {
+        return res.status(404).json({ error: 'Selected repository was not found in this workspace.' });
+      }
       const scopedFindings = targetRepo
         ? allFindings.filter((f) => f.repositoryId === targetRepo.id)
         : allFindings;
@@ -1681,7 +1949,7 @@ export function createApiRouter(): Router {
     }
   });
 
-  router.post('/team/invite', requireAuth, async (req: AuthenticatedRequest, res) => {
+  router.post('/team/invite', requireAuth, requireAdminRole, async (req: AuthenticatedRequest, res) => {
     try {
       const wsId = req.authCtx!.workspaceId;
       const email = String(req.body.email || '').trim().toLowerCase();
@@ -1689,6 +1957,13 @@ export function createApiRouter(): Router {
       const role = String(req.body.role || 'engineer');
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         return res.status(400).json({ error: 'Enter a valid email address.' });
+      }
+      const existingMember = await db
+        .select({ id: workspaceMembers.id })
+        .from(workspaceMembers)
+        .where(and(eq(workspaceMembers.workspaceId, wsId), eq(workspaceMembers.email, email)));
+      if (existingMember.length > 0) {
+        return res.status(409).json({ error: 'This teammate is already in the workspace or has a pending invite.' });
       }
       const [member] = await db
         .insert(workspaceMembers)
@@ -1717,14 +1992,22 @@ export function createApiRouter(): Router {
     }
   });
 
-  router.patch('/team/:id/role', requireAuth, async (req: AuthenticatedRequest, res) => {
+  router.patch('/team/:id/role', requireAuth, requireAdminRole, async (req: AuthenticatedRequest, res) => {
     try {
       const wsId = req.authCtx!.workspaceId;
       const memberId = parsePositiveInt(req.params.id);
       if (!memberId) return res.status(400).json({ error: 'Invalid member ID.' });
       const role = String(req.body.role || 'engineer');
-      if (!['owner', 'admin', 'engineer', 'viewer'].includes(role)) {
-        return res.status(400).json({ error: 'Invalid role.' });
+      if (!['admin', 'engineer', 'viewer'].includes(role)) {
+        return res.status(400).json({ error: 'Invalid role. Allowed roles: admin, engineer, or viewer.' });
+      }
+      const [existing] = await db
+        .select()
+        .from(workspaceMembers)
+        .where(and(eq(workspaceMembers.id, memberId), eq(workspaceMembers.workspaceId, wsId)));
+      if (!existing) return res.status(404).json({ error: 'Member not found.' });
+      if (existing.role === 'owner') {
+        return res.status(400).json({ error: 'The workspace owner role cannot be reassigned.' });
       }
       const [updated] = await db
         .update(workspaceMembers)
@@ -1747,7 +2030,7 @@ export function createApiRouter(): Router {
     }
   });
 
-  router.put('/workspace/name', requireAuth, async (req: AuthenticatedRequest, res) => {
+  router.put('/workspace/name', requireAuth, requireAdminRole, async (req: AuthenticatedRequest, res) => {
     try {
       const name = String(req.body.name || '').trim();
       if (!name || name.length > 80) {

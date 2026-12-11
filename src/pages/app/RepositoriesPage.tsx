@@ -41,6 +41,7 @@ export function RepositoriesPage() {
   const [showTokenForm, setShowTokenForm] = useState(false);
   const [patInput, setPatInput] = useState('');
   const [savingPat, setSavingPat] = useState(false);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
 
   const loadRepos = useCallback(async () => {
     setLoading(true);
@@ -121,11 +122,16 @@ export function RepositoriesPage() {
   };
 
   const handleDelete = async (repo: RepoItem) => {
+    setDeletingId(repo.id);
+    setMessage(null);
     try {
       await apiFetch(`/api/repositories/${repo.id}`, { method: 'DELETE' });
       setRepos((prev) => prev.filter((r) => r.id !== repo.id));
+      setMessage({ type: 'success', text: `Removed ${repo.fullName} from workspace.` });
     } catch (err) {
       setMessage({ type: 'error', text: err instanceof Error ? err.message : 'Failed to remove repository.' });
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -185,7 +191,7 @@ export function RepositoriesPage() {
                 value={patInput}
                 onChange={(e) => setPatInput(e.target.value)}
                 placeholder="Paste GitHub Personal Access Token (ghp_... or github_pat_...)"
-                className="flex-1 px-3.5 py-2 rounded-md border border-[#E8E8ED] dark:border-[#2B2B34] bg-white dark:bg-[#101014] text-sm focus:outline-none focus:border-[#7656D6]"
+                className="flex-1 px-3.5 py-2 rounded-md border border-[#E8E8ED] dark:border-[#2B2B34] bg-white dark:bg-[#101014] text-sm focus:outline-none focus:border-[#1E7A5A]"
               />
               <button
                 type="submit"
@@ -207,7 +213,7 @@ export function RepositoriesPage() {
               value={importInput}
               onChange={(e) => setImportInput(e.target.value)}
               placeholder="e.g. expressjs/express or https://github.com/owner/repo"
-              className="flex-1 px-3.5 py-2 rounded-md border border-[#E8E8ED] dark:border-[#2B2B34] bg-white dark:bg-[#101014] text-sm focus:outline-none focus:border-[#7656D6]"
+              className="flex-1 px-3.5 py-2 rounded-md border border-[#E8E8ED] dark:border-[#2B2B34] bg-white dark:bg-[#101014] text-sm focus:outline-none focus:border-[#1E7A5A]"
             />
             <button
               type="submit"
@@ -241,7 +247,7 @@ export function RepositoriesPage() {
                     key={g.id}
                     type="button"
                     onClick={(e) => handleImport(e, g.fullName)}
-                    className="p-2.5 text-left rounded-md border border-[#E8E8ED] dark:border-[#2B2B34] bg-white dark:bg-[#101014] hover:border-[#7656D6] text-xs"
+                    className="p-2.5 text-left rounded-md border border-[#E8E8ED] dark:border-[#2B2B34] bg-white dark:bg-[#101014] hover:border-[#1E7A5A] text-xs"
                   >
                     <div className="font-semibold truncate">{g.fullName}</div>
                     <div className="text-[#777783] mt-0.5 truncate">{g.language} · {g.isPrivate ? 'Private' : 'Public'}</div>
@@ -263,7 +269,7 @@ export function RepositoriesPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Filter repositories by name or language..."
-              className="w-full pl-9 pr-3 py-2 rounded-md border border-[#E8E8ED] dark:border-[#2B2B34] bg-white dark:bg-[#101014] text-sm focus:outline-none focus:border-[#7656D6]"
+              className="w-full pl-9 pr-3 py-2 rounded-md border border-[#E8E8ED] dark:border-[#2B2B34] bg-white dark:bg-[#101014] text-sm focus:outline-none focus:border-[#1E7A5A]"
             />
           </div>
 
@@ -316,7 +322,7 @@ export function RepositoriesPage() {
                   {filtered.map((repo) => (
                     <tr key={repo.id} className="hover:bg-[#F8F8FA]/60 dark:hover:bg-[#19191F]/60">
                       <td className="py-3 px-4">
-                        <Link to={`/app/repositories/${repo.id}`} className="font-semibold hover:text-[#7656D6]">
+                        <Link to={`/app/repositories/${repo.id}`} className="font-semibold hover:text-[#165B43] dark:text-[#34D399]">
                           {repo.fullName}
                         </Link>
                         <div className="text-xs text-[#777783] dark:text-[#9898A6] truncate max-w-md">
@@ -340,15 +346,16 @@ export function RepositoriesPage() {
                         <div className="inline-flex items-center gap-3">
                           <Link
                             to={`/app/scanner?repoId=${repo.id}`}
-                            className="text-xs font-semibold text-[#7656D6] hover:underline whitespace-nowrap"
+                            className="text-xs font-semibold text-[#165B43] dark:text-[#34D399] hover:underline whitespace-nowrap"
                           >
                             Scan
                           </Link>
                           <button
                             type="button"
+                            disabled={deletingId === repo.id}
                             onClick={() => handleDelete(repo)}
                             aria-label={`Remove ${repo.fullName}`}
-                            className="p-1 text-[#777783] hover:text-red-600 transition-colors"
+                            className="p-1 text-[#777783] dark:text-[#9898A6] hover:text-red-600 dark:hover:text-red-400 disabled:opacity-40 transition-colors"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>

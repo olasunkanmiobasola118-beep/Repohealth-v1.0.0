@@ -58,7 +58,7 @@ export function DiffViewer({ filePath, originalCode, proposedCode }: DiffViewerP
                       : line.type === 'removed'
                         ? 'bg-red-50 dark:bg-red-950/30 text-red-900 dark:text-red-200'
                         : line.type === 'header'
-                          ? 'bg-[#F8F8FA] dark:bg-[#19191F] text-[#7656D6] dark:text-[#A58DF5]'
+                          ? 'bg-[#F1F5F9] dark:bg-[#0E1626] text-[#165B43] dark:text-[#34D399]'
                           : 'text-[#17171C] dark:text-[#D4D4DC]';
 
                   const prefix =

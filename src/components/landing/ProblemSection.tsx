@@ -1,120 +1,205 @@
-const PROBLEMS = [
+import { Suspense, lazy, useRef, useState } from 'react';
+import { ShieldAlert, GitFork, Code2, Layers3, SlidersHorizontal } from 'lucide-react';
+import type { ProblemKey } from './three/Problem3DScene';
+import { useScrollProgressRef } from '../../hooks/useGsapScroll';
+import { useNearViewport } from './three/useNearViewport';
+
+const LazyProblem3DScene = lazy(() =>
+  import('./three/Problem3DScene').then((m) => ({ default: m.Problem3DScene }))
+);
+
+interface ProblemCategory {
+  key: ProblemKey;
+  title: string;
+  accent: string;
+  signal: string;
+  description: string;
+  examplePath: string;
+}
+
+const PROBLEM_CATEGORIES: ProblemCategory[] = [
   {
-    title: 'Scattered findings',
+    key: 'security',
+    title: 'Security vulnerabilities',
+    accent: '#F43F5E',
+    signal: 'Tainted sinks & secret leaks',
     description:
-      'Problems are distributed across tools and reports, forcing engineers to reconcile security advisories, lint errors, and dependency logs manually.',
+      'Untrusted HTTP inputs reach SQL queries, shell commands, or token verification without validation boundaries.',
+    examplePath: 'src/db/orders.ts · line 42',
   },
   {
-    title: 'Unclear root causes',
+    key: 'dependency',
+    title: 'Dependency conflicts',
+    accent: '#F59E0B',
+    signal: 'Transitive version drift',
     description:
-      'A warning does not always explain what caused it, how it interacts with surrounding modules, or which change resolves it safely.',
+      'Nested lockfile packages pull vulnerable minors or duplicate runtime versions across shared internal modules.',
+    examplePath: 'package-lock.json · lodash@4.17.19',
   },
   {
-    title: 'Time-consuming fixes',
+    key: 'quality',
+    title: 'Code quality problems',
+    accent: '#2EB67D',
+    signal: 'Branching & error swallowing',
     description:
-      'Understanding and correcting issues takes valuable development time away from building product features and reviewing releases.',
+      'Deeply nested conditionals, silent catch blocks, and unguarded null paths conceal edge-case failures.',
+    examplePath: 'src/api/webhooks.ts · complexity 21',
+  },
+  {
+    key: 'debt',
+    title: 'Technical debt',
+    accent: '#5EEAD4',
+    signal: 'Tight cross-layer coupling',
+    description:
+      'Business logic leaks into transport handlers while circular imports slow refactoring and test isolation.',
+    examplePath: 'src/services/billing.ts ↔ auth.ts',
+  },
+  {
+    key: 'config',
+    title: 'Configuration problems',
+    accent: '#0EA5E9',
+    signal: 'Permissive runtime defaults',
+    description:
+      'Fallback development secrets, wide CORS origins, or missing headers slip quietly from local setup into production.',
+    examplePath: 'src/server/app.ts · env fallback',
   },
 ];
 
+const PROBLEM_ICONS: Record<ProblemKey, typeof ShieldAlert> = {
+  security: ShieldAlert,
+  dependency: GitFork,
+  quality: Code2,
+  debt: Layers3,
+  config: SlidersHorizontal,
+};
+
 export function ProblemSection() {
+  const sectionRef = useRef<HTMLElement>(null);
+  const canvasHolderRef = useRef<HTMLDivElement>(null);
+  const scrollProgressRef = useRef(0.35);
+  const [activeCategory, setActiveCategory] = useState<ProblemKey | null>('security');
+  const nearViewport = useNearViewport(canvasHolderRef, '420px 0px');
+
+  useScrollProgressRef(sectionRef, scrollProgressRef, {
+    start: 'top 75%',
+    end: 'bottom 35%',
+  });
+
+  const activeDetails =
+    PROBLEM_CATEGORIES.find((c) => c.key === activeCategory) || PROBLEM_CATEGORIES[0];
+
   return (
-    <section className="py-20 sm:py-24 bg-white border-b border-[#E8E8ED]">
-      <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-14 items-center">
-        {/* Left: Technical Repository Visualization */}
-        <div className="lg:col-span-6 order-2 lg:order-1 reveal-block">
-          <div className="border border-[#E8E8ED] rounded-xl bg-[#F8F8FA] overflow-hidden">
-            <div className="px-4 py-3 border-b border-[#E8E8ED] bg-white flex items-center justify-between text-xs">
-              <span className="font-mono font-medium text-[#17171C]">sample/checkout-worker</span>
-              <span className="text-[#73737D]">Consolidated scan view</span>
+    <section
+      id="problem"
+      ref={sectionRef}
+      className="py-20 lg:py-28 bg-[var(--rh-bg)] text-[var(--rh-text)] border-b border-[var(--rh-border)] transition-colors duration-200"
+    >
+      <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+          {/* Left Narrative & Interactive Failure Selectors */}
+          <div className="lg:col-span-6 space-y-7 landing-reveal">
+            <div className="space-y-4">
+              <div className="text-[11px] font-mono uppercase tracking-[0.2em] text-[var(--rh-accent-soft)]">
+                Systemic Complexity
+              </div>
+              <h2 className="font-display font-bold text-3xl sm:text-4xl lg:text-[44px] leading-[1.08] tracking-[-0.025em] text-[var(--rh-text)] text-balance">
+                Your repository is more complex than it looks.
+              </h2>
+              <p className="text-base text-[var(--rh-text-muted)] leading-relaxed max-w-xl">
+                Small shortcuts compound across pull requests. Select any risk vector to isolate how hidden defects entangle otherwise healthy modules.
+              </p>
             </div>
 
-            <div className="p-5 space-y-4">
-              {/* Fragmented sources row */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-                {[
-                  { source: 'Static AST', count: '2 findings', file: 'auth/jwt.ts' },
-                  { source: 'OSV Audit', count: '1 advisory', file: 'package-lock.json' },
-                  { source: 'Complexity', count: '1 warning', file: 'jobs/retry.ts' },
-                ].map((item) => (
-                  <div
-                    key={item.source}
-                    className="p-3 rounded-lg border border-[#E8E8ED] bg-white"
+            <div
+              className="border-y border-[var(--rh-border)] divide-y divide-[var(--rh-border)]"
+              role="tablist"
+              aria-label="Repository complexity categories"
+            >
+              {PROBLEM_CATEGORIES.map((item) => {
+                const Icon = PROBLEM_ICONS[item.key];
+                const isSelected = activeCategory === item.key;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={isSelected}
+                    onClick={() => setActiveCategory(item.key)}
+                    className={`w-full text-left px-3 py-4 transition-colors focus-visible:outline-2 focus-visible:outline-[var(--rh-cyan)] ${
+                      isSelected
+                        ? 'bg-[var(--rh-surface)]'
+                        : 'bg-transparent hover:bg-[var(--rh-surface)]/50'
+                    }`}
                   >
-                    <div className="font-mono text-[11px] text-[#73737D]">{item.source}</div>
-                    <div className="mt-1 font-medium text-[#17171C]">{item.count}</div>
-                    <div className="mt-0.5 font-mono text-[11px] text-[#73737D] truncate">{item.file}</div>
-                  </div>
-                ))}
-              </div>
-
-              {/* Unified Repo Health Record */}
-              <div className="border border-[#E8E8ED] rounded-lg bg-white divide-y divide-[#E8E8ED]">
-                <div className="px-4 py-3 flex items-center justify-between gap-2 text-xs bg-[#111116] text-white rounded-t-lg">
-                  <span className="font-medium">Unified diagnostic queue</span>
-                  <span className="font-mono text-[11px] text-[#B7A6F6]">4 correlated findings</span>
-                </div>
-                {[
-                  {
-                    file: 'src/auth/jwt.ts:29',
-                    title: 'Hardcoded fallback signing key',
-                    severity: 'Critical',
-                    action: 'Root cause + env patch ready',
-                  },
-                  {
-                    file: 'package-lock.json',
-                    title: 'semver < 7.5.2 ReDoS advisory',
-                    severity: 'High',
-                    action: 'Constraint bump suggested',
-                  },
-                  {
-                    file: 'src/jobs/retry.ts:84',
-                    title: 'Uncaught rejection in retry loop',
-                    severity: 'Medium',
-                    action: 'Deterministic fix staged',
-                  },
-                ].map((row) => (
-                  <div key={row.file} className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                    <div className="min-w-0">
-                      <div className="font-medium text-[#17171C] truncate">{row.title}</div>
-                      <div className="mt-0.5 font-mono text-[11px] text-[#73737D]">{row.file}</div>
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3.5">
+                        <Icon
+                          className="h-4 w-4 shrink-0 transition-transform"
+                          style={{ color: isSelected ? item.accent : 'var(--rh-text-muted)' }}
+                          aria-hidden="true"
+                        />
+                        <div>
+                          <div className="text-sm font-semibold text-[var(--rh-text)]">{item.title}</div>
+                          <div className="text-xs text-[var(--rh-text-muted)]">{item.signal}</div>
+                        </div>
+                      </div>
+                      <span className="hidden sm:inline-block font-mono text-[11px] text-[var(--rh-text-muted)]">
+                        {item.examplePath}
+                      </span>
                     </div>
-                    <div className="flex items-center gap-3 shrink-0">
-                      <span className="text-[11px] text-[#555562]">{row.severity}</span>
-                      <span className="text-[#E8E8ED]" aria-hidden="true">/</span>
-                      <span className="text-[11px] font-medium text-[#7656D6]">{row.action}</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
+                    {isSelected ? (
+                      <p className="mt-2.5 pl-[30px] text-xs sm:text-[13px] text-[var(--rh-text-secondary)] leading-relaxed">
+                        {item.description}
+                      </p>
+                    ) : null}
+                  </button>
+                );
+              })}
             </div>
           </div>
-        </div>
 
-        {/* Right: Editorial Problem Narrative */}
-        <div className="lg:col-span-6 order-1 lg:order-2 space-y-8 reveal-block">
-          <div className="space-y-4">
-            <h2 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-[#111114] text-balance">
-              Finding the problem is only half the work.
-            </h2>
-            <p className="text-base text-[#555562] leading-relaxed">
-              Developers work with increasingly complex codebases. Security vulnerabilities, outdated dependencies, duplicated code, and hidden technical debt can make maintaining a repository difficult.
-            </p>
-            <p className="text-base text-[#555562] leading-relaxed">
-              Traditional scanning tools can identify issues, but understanding their causes and deciding how to fix them still takes time. Repo Health brings detection, diagnosis, and remediation into one workflow.
-            </p>
-          </div>
+          {/* Right 3D Entanglement Viewport */}
+          <div className="lg:col-span-6 landing-reveal">
+            <div
+              ref={canvasHolderRef}
+              className="relative h-[420px] sm:h-[490px] rounded-2xl bg-[var(--rh-surface-card)] overflow-hidden"
+            >
+              {nearViewport ? (
+                <Suspense
+                  fallback={
+                    <div className="w-full h-full flex items-center justify-center text-xs font-mono text-[var(--rh-text-muted)]">
+                      Loading dependency cluster…
+                    </div>
+                  }
+                >
+                  <LazyProblem3DScene
+                    activeCategory={activeCategory}
+                    scrollProgressRef={scrollProgressRef}
+                  />
+                </Suspense>
+              ) : (
+                <div className="w-full h-full flex items-center justify-center text-xs font-mono text-[var(--rh-text-muted)]">
+                  Initializing 3D dependency cluster…
+                </div>
+              )}
 
-          <div className="divide-y divide-[#E8E8ED] border-t border-[#E8E8ED]">
-            {PROBLEMS.map((problem) => (
-              <div key={problem.title} className="py-4">
-                <h3 className="font-display text-base font-semibold text-[#17171C]">
-                  {problem.title}
-                </h3>
-                <p className="mt-1 text-sm text-[#555562] leading-relaxed">
-                  {problem.description}
-                </p>
+              {/* Bottom corner diagnostic status bar */}
+              <div className="pointer-events-none absolute inset-x-4 bottom-4 rounded-lg bg-[var(--rh-dock-bg)] px-4 py-2.5 flex items-center justify-between gap-3 shadow-sm">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span
+                    className="h-2 w-2 rounded-sm shrink-0"
+                    style={{ backgroundColor: activeDetails.accent }}
+                    aria-hidden="true"
+                  />
+                  <span className="text-xs font-medium text-[var(--rh-text)] truncate">
+                    {activeDetails.title}
+                  </span>
+                </div>
+                <span className="font-mono text-[11px] text-[var(--rh-text-muted)] shrink-0">
+                  {activeDetails.examplePath}
+                </span>
               </div>
-            ))}
+            </div>
           </div>
         </div>
       </div>

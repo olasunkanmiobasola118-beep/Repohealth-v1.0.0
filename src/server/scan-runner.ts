@@ -9,7 +9,7 @@ import {
   repositories,
   scanJobs,
 } from '../db/schema.ts';
-import { deriveRepositoryStatus } from '../lib/scoring.ts';
+import { calculateRepositoryHealthScore, deriveRepositoryStatus, type FindingCategory, type FindingSeverity } from '../lib/scoring.ts';
 import { runDeterministicScan, type ScannableFile, type ScanType } from '../lib/scanner/engine.ts';
 import { getCoveredCategories, reconcileRepositoryFindings } from '../lib/scanner/reconcile.ts';
 import { decryptSecret } from './crypto.ts';
@@ -48,7 +48,7 @@ export async function executeScanJob(params: {
         commitSha: params.commitSha || 'HEAD',
         scanType: params.scanType,
         status: 'running',
-        currentStage: 'Initializing scan pipeline',
+        currentStage: 'Preparing scan',
         progressPct: 10,
         startedAt: new Date(),
       })
@@ -59,7 +59,7 @@ export async function executeScanJob(params: {
       .update(scanJobs)
       .set({
         status: 'running',
-        currentStage: 'Fetching repository files',
+        currentStage: 'Loading repository files',
         progressPct: 15,
         startedAt: new Date(),
       })
@@ -86,7 +86,7 @@ export async function executeScanJob(params: {
     await db
       .update(scanJobs)
       .set({
-        currentStage: 'Running deterministic security & AST analyzers',
+        currentStage: 'Analyzing security and code quality',
         progressPct: 45,
         totalFiles: files.length,
         commitSha,
@@ -102,7 +102,7 @@ export async function executeScanJob(params: {
     await db
       .update(scanJobs)
       .set({
-        currentStage: 'Computing deterministic health score & persisting findings',
+        currentStage: 'Calculating health score',
         progressPct: 80,
         filesAnalyzed: scanResult.filesAnalyzed,
       })
@@ -194,6 +194,33 @@ export async function executeScanJob(params: {
       );
     }
 
+    const allRepoFindings = await db
+      .select({
+        title: findings.title,
+        category: findings.category,
+        severity: findings.severity,
+        confidence: findings.confidence,
+        status: findings.status,
+      })
+      .from(findings)
+      .where(eq(findings.repositoryId, params.repositoryId));
+
+    const activeRepoFindings = allRepoFindings.filter(
+      (f) => f.status !== 'verified_resolved' && f.status !== 'dismissed'
+    );
+    const activeCriticalCount = activeRepoFindings.filter((f) => f.severity === 'critical').length;
+
+    const repoScoreBreakdown = calculateRepositoryHealthScore(
+      activeRepoFindings.map((f) => ({
+        title: f.title,
+        category: f.category as FindingCategory,
+        severity: f.severity as FindingSeverity,
+        confidence: f.confidence as 'confirmed' | 'potential',
+        status: f.status,
+      })),
+      scanResult.signals
+    );
+
     const previousScores = await db
       .select()
       .from(healthScoreHistory)
@@ -201,20 +228,20 @@ export async function executeScanJob(params: {
       .orderBy(desc(healthScoreHistory.recordedAt))
       .limit(1);
 
-    const prevOverall = previousScores[0]?.overallScore ?? scanResult.scoreBreakdown.overallScore;
-    const delta = scanResult.scoreBreakdown.overallScore - prevOverall;
+    const prevOverall = previousScores[0]?.overallScore ?? repoScoreBreakdown.overallScore;
+    const delta = repoScoreBreakdown.overallScore - prevOverall;
 
     await db.insert(healthScoreHistory).values({
       workspaceId: params.workspaceId,
       repositoryId: params.repositoryId,
       scanJobId: jobId,
-      overallScore: scanResult.scoreBreakdown.overallScore,
-      securityScore: scanResult.scoreBreakdown.categories.security,
-      qualityScore: scanResult.scoreBreakdown.categories.quality,
-      dependencyScore: scanResult.scoreBreakdown.categories.dependency,
-      maintainabilityScore: scanResult.scoreBreakdown.categories.maintainability,
-      testingDocsScore: scanResult.scoreBreakdown.categories.testingDocs,
-      configScore: scanResult.scoreBreakdown.categories.config,
+      overallScore: repoScoreBreakdown.overallScore,
+      securityScore: repoScoreBreakdown.categories.security,
+      qualityScore: repoScoreBreakdown.categories.quality,
+      dependencyScore: repoScoreBreakdown.categories.dependency,
+      maintainabilityScore: repoScoreBreakdown.categories.maintainability,
+      testingDocsScore: repoScoreBreakdown.categories.testingDocs,
+      configScore: repoScoreBreakdown.categories.config,
       deltaFromPrevious: delta,
     });
 
@@ -234,8 +261,8 @@ export async function executeScanJob(params: {
         mediumCount: counts.medium,
         lowCount: counts.low,
         infoCount: counts.info,
-        healthScore: scanResult.scoreBreakdown.overallScore,
-        scoreBreakdownJson: scanResult.scoreBreakdown as unknown as Record<string, unknown>,
+        healthScore: repoScoreBreakdown.overallScore,
+        scoreBreakdownJson: repoScoreBreakdown as unknown as Record<string, unknown>,
         architectureJson: scanResult.architecture as unknown as Record<string, unknown>,
         dependenciesJson: scanResult.dependencies as unknown as Array<Record<string, unknown>>,
         skippedChecksJson: allSkipped,
@@ -244,13 +271,13 @@ export async function executeScanJob(params: {
       .where(eq(scanJobs.id, jobId))
       .returning();
 
-    const newStatus = deriveRepositoryStatus(scanResult.scoreBreakdown.overallScore, counts.critical);
+    const newStatus = deriveRepositoryStatus(repoScoreBreakdown.overallScore, activeCriticalCount);
 
     await db
       .update(repositories)
       .set({
         lastScanAt: new Date(),
-        healthScore: scanResult.scoreBreakdown.overallScore,
+        healthScore: repoScoreBreakdown.overallScore,
         languagesJson: scanResult.languages,
         status: newStatus,
       })
@@ -263,7 +290,7 @@ export async function executeScanJob(params: {
         counts.critical > 0
           ? `${counts.critical} critical issue(s) in ${repo.fullName}`
           : `Scan completed for ${repo.fullName}`,
-      message: `Analyzed ${scanResult.filesAnalyzed} files on ${params.branch}. Health score: ${scanResult.scoreBreakdown.overallScore}/100 (${scanResult.findings.length} findings).`,
+      message: `Analyzed ${scanResult.filesAnalyzed} files on ${params.branch}. Health score: ${repoScoreBreakdown.overallScore}/100 (${scanResult.findings.length} findings).`,
       linkPath: `/app/repositories/${repo.id}`,
       isRead: false,
     });
@@ -278,7 +305,7 @@ export async function executeScanJob(params: {
         detailsJson: {
           repository: repo.fullName,
           scanType: params.scanType,
-          score: scanResult.scoreBreakdown.overallScore,
+          score: repoScoreBreakdown.overallScore,
           findingsCount: scanResult.findings.length,
         },
       });
@@ -286,25 +313,33 @@ export async function executeScanJob(params: {
 
     return completedJob;
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Scan execution failed';
-    await db
-      .update(scanJobs)
-      .set({
-        status: 'failed',
-        currentStage: 'Failed',
-        errorMessage: message,
-        completedAt: new Date(),
-      })
-      .where(eq(scanJobs.id, jobId));
+    const rawMsg = error instanceof Error ? error.message : '';
+    const message =
+      rawMsg && !/sql|postgres|drizzle|econnrefused|enotfound|database|password|relation /i.test(rawMsg)
+        ? rawMsg
+        : 'Unable to complete the scan. Please check repository access and try again.';
+    try {
+      await db
+        .update(scanJobs)
+        .set({
+          status: 'failed',
+          currentStage: 'Failed',
+          errorMessage: message,
+          completedAt: new Date(),
+        })
+        .where(eq(scanJobs.id, jobId));
 
-    await db.insert(notifications).values({
-      workspaceId: params.workspaceId,
-      type: 'verification_failed',
-      title: `Scan failed for ${repo.fullName}`,
-      message,
-      linkPath: '/app/scans',
-      isRead: false,
-    });
+      await db.insert(notifications).values({
+        workspaceId: params.workspaceId,
+        type: 'verification_failed',
+        title: `Scan failed for ${repo.fullName}`,
+        message,
+        linkPath: '/app/scans',
+        isRead: false,
+      });
+    } catch (persistErr) {
+      console.error('Failed to persist scan failure status:', persistErr);
+    }
 
     throw error;
   }
