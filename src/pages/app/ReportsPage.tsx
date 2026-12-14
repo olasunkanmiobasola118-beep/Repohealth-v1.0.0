@@ -135,7 +135,7 @@ export function ReportsPage() {
               id="report-repo"
               value={repoId}
               onChange={(e) => setRepoId(e.target.value)}
-              className="w-full px-3 py-2 rounded-md border border-[#E8E8ED] dark:border-[#2B2B34] bg-white dark:bg-[#101014] text-sm"
+              className="w-full px-3 py-2 rounded-md border border-[#E8E8ED] dark:border-[#2B2B34] bg-white dark:bg-[#101014] text-sm focus:outline-none focus:border-[#1E7A5A]"
             >
               <option value="">All Workspace Repositories</option>
               {repos.map((r) => (
@@ -150,7 +150,7 @@ export function ReportsPage() {
               id="report-type"
               value={reportType}
               onChange={(e) => setReportType(e.target.value)}
-              className="w-full px-3 py-2 rounded-md border border-[#E8E8ED] dark:border-[#2B2B34] bg-white dark:bg-[#101014] text-sm"
+              className="w-full px-3 py-2 rounded-md border border-[#E8E8ED] dark:border-[#2B2B34] bg-white dark:bg-[#101014] text-sm focus:outline-none focus:border-[#1E7A5A]"
             >
               <option value="health">Health Report</option>
               <option value="security">Security Audit Report</option>
@@ -169,19 +169,29 @@ export function ReportsPage() {
 
         <div className="border border-[#E8E8ED] dark:border-[#2B2B34] rounded-lg divide-y divide-[#E8E8ED] dark:divide-[#2B2B34]">
           {loading ? (
-            <div className="p-8 text-center text-sm text-[#777783] dark:text-[#9898A6]">Loading reports...</div>
+            <div className="divide-y divide-[#E8E8ED] dark:divide-[#2B2B34] animate-pulse" aria-busy="true">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="p-4 flex items-center justify-between gap-4">
+                  <div className="space-y-2 flex-1">
+                    <div className="h-4 w-56 rounded bg-[#E8E8ED] dark:bg-[#2B2B34]" />
+                    <div className="h-3 w-72 rounded bg-[#E8E8ED] dark:bg-[#2B2B34]" />
+                  </div>
+                  <div className="h-8 w-24 rounded-lg bg-[#E8E8ED] dark:bg-[#2B2B34]" />
+                </div>
+              ))}
+            </div>
           ) : reports.length === 0 ? (
-            <div className="p-10 text-center text-sm text-[#777783] dark:text-[#9898A6]">
+            <div className="p-10 text-center text-sm text-[#526075] dark:text-[#98A6B8]">
               Generate a workspace or repository report above to inspect and export as PDF.
             </div>
           ) : (
             reports.map((r) => (
-              <div key={r.id} className="p-4 flex flex-wrap items-center justify-between gap-4">
+              <div key={r.id} className="p-4 flex flex-wrap items-center justify-between gap-4 hover:bg-[#F8F8FA]/60 dark:hover:bg-[#19191F]/60 transition-colors">
                 <div className="flex items-start gap-3">
                   <FileText className="h-4 w-4 text-[#165B43] dark:text-[#34D399] mt-0.5 shrink-0" />
                   <div>
                     <div className="text-sm font-semibold">{r.title}</div>
-                    <div className="text-xs text-[#777783] dark:text-[#9898A6] font-mono tabular-nums mt-0.5">
+                    <div className="text-xs text-[#526075] dark:text-[#98A6B8] font-mono tabular-nums mt-0.5">
                       {new Date(r.createdAt).toLocaleString()} · {r.summaryJson.totalFindings} findings · Health{' '}
                       {r.summaryJson.healthScore ?? '—'}/100
                     </div>

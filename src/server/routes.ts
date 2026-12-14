@@ -30,9 +30,11 @@ import {
   runRepositoryAssistantTurn,
   testAiProviderConnection,
 } from './ai/providers.ts';
+import { verifyFirebaseIdToken } from './firebase-id-token.ts';
 import {
   AuthRequestError,
   authenticateLocalAccount,
+  getOrCreateUserAndWorkspace,
   getUserPasswordStatus,
   isDatabaseConnectionError,
   registerLocalAccount,
@@ -42,6 +44,7 @@ import {
   type AuthContext,
   type AuthenticatedRequest,
 } from './auth.ts';
+import { signSessionToken } from './session-tokens.ts';
 import { decryptSecret, encryptSecret } from './crypto.ts';
 import {
   createGitHubPullRequestForPatch,
@@ -133,8 +136,8 @@ export function createApiRouter(): Router {
     const ip = req.ip || 'global';
     const emailKey = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase().slice(0, 120) : '';
     const windowMs = 15 * 60_000;
-    const ipAllowed = consumeBucket(authHits, `ip:${ip}`, 25, windowMs);
-    const pairAllowed = emailKey ? consumeBucket(authHits, `pair:${ip}:${emailKey}`, 10, windowMs) : true;
+    const ipAllowed = consumeBucket(authHits, `ip:${ip}`, 60, windowMs);
+    const pairAllowed = emailKey ? consumeBucket(authHits, `pair:${ip}:${emailKey}`, 15, windowMs) : true;
     if (!ipAllowed || !pairAllowed) {
       return res.status(429).json({
         error: 'Too many authentication attempts. Please wait 15 minutes before trying again.',
@@ -155,8 +158,16 @@ export function createApiRouter(): Router {
     res.json({ status: 'ok', service: 'repo-health', timestamp: new Date().toISOString() });
   });
 
+  function isHttpsRequest(req: import('express').Request): boolean {
+    const xfProto = String(req.headers['x-forwarded-proto'] || '')
+      .split(',')[0]
+      .trim()
+      .toLowerCase();
+    return Boolean(req.secure || xfProto === 'https');
+  }
+
   function setSessionCookie(req: import('express').Request, res: import('express').Response, token: string) {
-    const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
+    const isHttps = isHttpsRequest(req);
     res.cookie('rh_session', token, {
       httpOnly: true,
       sameSite: isHttps ? 'none' : 'lax',
@@ -168,7 +179,7 @@ export function createApiRouter(): Router {
   }
 
   function clearSessionCookie(req: import('express').Request, res: import('express').Response) {
-    const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
+    const isHttps = isHttpsRequest(req);
     res.clearCookie('rh_session', {
       httpOnly: true,
       sameSite: isHttps ? 'none' : 'lax',
@@ -186,6 +197,7 @@ export function createApiRouter(): Router {
       const password = String(req.body?.password || '');
       const { token, authCtx } = await registerLocalAccount({ name, email, password });
       setSessionCookie(req, res, token);
+      const session = await buildSessionBootstrapPayload(authCtx);
       res.status(201).json({
         token,
         user: {
@@ -198,6 +210,7 @@ export function createApiRouter(): Router {
           id: authCtx.workspaceId,
           name: authCtx.workspaceName,
         },
+        session,
       });
     } catch (error) {
       if (error instanceof AuthRequestError) {
@@ -220,6 +233,7 @@ export function createApiRouter(): Router {
       const password = String(req.body?.password || '');
       const { token, authCtx } = await authenticateLocalAccount({ email, password });
       setSessionCookie(req, res, token);
+      const session = await buildSessionBootstrapPayload(authCtx);
       res.json({
         token,
         user: {
@@ -232,6 +246,7 @@ export function createApiRouter(): Router {
           id: authCtx.workspaceId,
           name: authCtx.workspaceName,
         },
+        session,
       });
     } catch (error) {
       if (error instanceof AuthRequestError) {
@@ -245,6 +260,59 @@ export function createApiRouter(): Router {
       }
       console.error('Login error:', error);
       res.status(500).json({ error: 'Unable to sign in right now. Please try again.' });
+    }
+  });
+
+  router.post('/auth/google', authRateLimit, async (req, res) => {
+    try {
+      const authHeader = req.headers.authorization;
+      const bearerToken =
+        authHeader && authHeader.startsWith('Bearer ')
+          ? authHeader.slice('Bearer '.length).trim()
+          : '';
+      const idToken = bearerToken || (typeof req.body?.idToken === 'string' ? req.body.idToken.trim() : '');
+      if (!idToken) {
+        return res.status(401).json({ error: 'Missing Google authentication token.' });
+      }
+
+      let decoded;
+      try {
+        decoded = await verifyFirebaseIdToken(idToken);
+      } catch (err) {
+        console.error('Firebase token verification failed:', err);
+        return res.status(401).json({ error: 'Invalid or expired authentication token. Please try again.' });
+      }
+
+      if (!decoded.email) {
+        return res.status(401).json({ error: 'Account must include an email address.' });
+      }
+
+      const authCtx = await getOrCreateUserAndWorkspace({
+        uid: decoded.uid,
+        email: decoded.email.toLowerCase(),
+        name: decoded.name || '',
+        avatarUrl: decoded.picture || null,
+        emailVerified: Boolean(decoded.email_verified),
+      });
+
+      const sessionToken = signSessionToken({
+        uid: authCtx.uid,
+        email: authCtx.email,
+        name: authCtx.name,
+      });
+      setSessionCookie(req, res, sessionToken);
+
+      const session = await buildSessionBootstrapPayload(authCtx);
+      res.json({ ok: true, token: sessionToken, session });
+    } catch (error) {
+      if (isDatabaseConnectionError(error)) {
+        console.error('Google auth DB error:', error);
+        return res.status(503).json({
+          error: 'Service is temporarily unavailable. Please try again in a moment.',
+        });
+      }
+      console.error('Google auth exchange error:', error);
+      res.status(500).json({ error: 'Unable to complete Google sign-in right now. Please try again.' });
     }
   });
 
@@ -302,6 +370,7 @@ export function createApiRouter(): Router {
         uid: ctx.uid,
         email: ctx.email,
         name: ctx.name,
+        avatarUrl: ctx.avatarUrl,
         role: ctx.role,
         hasPassword,
       },
@@ -1613,7 +1682,12 @@ export function createApiRouter(): Router {
       const repositoryId = parsePositiveInt(req.body.repositoryId);
       if (!repositoryId) return res.status(400).json({ error: 'Select a valid repository in your workspace.' });
       const question = String(req.body.question || '').trim();
-      const threadId = req.body.threadId ? parsePositiveInt(req.body.threadId) : null;
+      const rawThreadId = req.body.threadId;
+      const hasThreadParam = rawThreadId !== undefined && rawThreadId !== null && rawThreadId !== '';
+      const threadId = hasThreadParam ? parsePositiveInt(rawThreadId) : null;
+      if (hasThreadParam && !threadId) {
+        return res.status(400).json({ error: 'Invalid conversation thread ID.' });
+      }
 
       if (!question) return res.status(400).json({ error: 'Question cannot be empty.' });
 
@@ -1955,7 +2029,7 @@ export function createApiRouter(): Router {
       const email = String(req.body.email || '').trim().toLowerCase();
       const name = String(req.body.name || email.split('@')[0] || 'Engineer').trim();
       const role = String(req.body.role || 'engineer');
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
         return res.status(400).json({ error: 'Enter a valid email address.' });
       }
       const existingMember = await db

@@ -4,7 +4,7 @@ export function SeverityLabel({ severity }: { severity: string }) {
   const normalized = severity.toLowerCase();
   if (normalized === 'critical') {
     return (
-      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-red-600 dark:text-red-400">
+      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-red-600 dark:text-red-400 whitespace-nowrap">
         <ShieldAlert className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         Critical
       </span>
@@ -12,7 +12,7 @@ export function SeverityLabel({ severity }: { severity: string }) {
   }
   if (normalized === 'high') {
     return (
-      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-orange-600 dark:text-orange-400">
+      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-orange-600 dark:text-orange-400 whitespace-nowrap">
         <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         High
       </span>
@@ -20,7 +20,7 @@ export function SeverityLabel({ severity }: { severity: string }) {
   }
   if (normalized === 'medium') {
     return (
-      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-600 dark:text-amber-400">
+      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-700 dark:text-amber-400 whitespace-nowrap">
         <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         Medium
       </span>
@@ -28,14 +28,14 @@ export function SeverityLabel({ severity }: { severity: string }) {
   }
   if (normalized === 'low') {
     return (
-      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-sky-600 dark:text-sky-400">
+      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-sky-700 dark:text-sky-400 whitespace-nowrap">
         <Info className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         Low
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#777783] dark:text-[#9898A6]">
+    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#526075] dark:text-[#98A6B8] whitespace-nowrap">
       <Info className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       Info
     </span>
@@ -52,16 +52,16 @@ export function StatusLabel({ status }: { status: string }) {
     verified: { label: 'Verified', cls: 'text-emerald-700 dark:text-emerald-400' },
     verification_failed: { label: 'Verification Failed', cls: 'text-red-600 dark:text-red-400' },
     applied: { label: 'PR Opened', cls: 'text-[#0F766E] dark:text-[#5EEAD4]' },
-    rejected: { label: 'Rejected', cls: 'text-[#777783] dark:text-[#9898A6]' },
-    dismissed: { label: 'Dismissed', cls: 'text-[#777783] dark:text-[#9898A6]' },
+    rejected: { label: 'Rejected', cls: 'text-[#526075] dark:text-[#98A6B8]' },
+    dismissed: { label: 'Dismissed', cls: 'text-[#526075] dark:text-[#98A6B8]' },
     healthy: { label: 'Healthy', cls: 'text-emerald-700 dark:text-emerald-400' },
     needs_attention: { label: 'Needs Attention', cls: 'text-amber-700 dark:text-amber-400' },
     critical: { label: 'Critical', cls: 'text-red-600 dark:text-red-400' },
-    unscanned: { label: 'Unscanned', cls: 'text-[#777783] dark:text-[#9898A6]' },
+    unscanned: { label: 'Unscanned', cls: 'text-[#526075] dark:text-[#98A6B8]' },
   };
-  const info = map[status] || { label: status, cls: 'text-[#777783]' };
+  const info = map[status] || { label: status, cls: 'text-[#526075] dark:text-[#98A6B8]' };
   return (
-    <span className={`inline-flex items-center gap-1 text-xs font-medium ${info.cls}`}>
+    <span className={`inline-flex items-center gap-1 text-xs font-medium whitespace-nowrap ${info.cls}`}>
       {status === 'verified_resolved' || status === 'verified' || status === 'healthy' ? (
         <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       ) : null}

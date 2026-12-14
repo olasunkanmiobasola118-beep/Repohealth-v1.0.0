@@ -129,7 +129,7 @@ export function AssistantPage() {
             </div>
             <div className="divide-y divide-[#E8E8ED] dark:divide-[#2B2B34] max-h-80 overflow-y-auto">
               {threads.length === 0 ? (
-                <div className="p-4 text-xs text-[#777783] dark:text-[#9898A6]">No previous threads.</div>
+                <div className="p-4 text-xs text-[#526075] dark:text-[#98A6B8]">No previous threads.</div>
               ) : (
                 threads.map((th) => (
                   <button
@@ -140,8 +140,10 @@ export function AssistantPage() {
                       setError(null);
                       if (th.repositoryId) setSelectedRepoId(String(th.repositoryId));
                     }}
-                    className={`w-full text-left px-4 py-2.5 text-xs truncate ${
-                      activeThread?.id === th.id ? 'bg-[#1E7A5A]/10 font-semibold' : 'hover:bg-[#F8F8FA] dark:hover:bg-[#19191F]'
+                    className={`w-full text-left px-4 py-2.5 text-xs truncate transition-colors ${
+                      activeThread?.id === th.id
+                        ? 'bg-[#1E7A5A]/10 dark:bg-[#1E7A5A]/20 font-semibold border-l-2 border-l-[#165B43] dark:border-l-[#34D399]'
+                        : 'hover:bg-[#F8F8FA] dark:hover:bg-[#19191F]'
                     }`}
                   >
                     {th.title}
@@ -160,8 +162,10 @@ export function AssistantPage() {
 
           <div className="flex-1 p-5 space-y-4 overflow-y-auto">
             {!activeThread || activeThread.messagesJson.length === 0 ? (
-              <div className="py-12 text-center space-y-3">
-                <p className="text-sm font-medium">Ask about architecture, findings, files, or remediation strategy.</p>
+              <div className="py-12 text-center space-y-4">
+                <p className="text-sm font-medium text-[#0B1320] dark:text-[#F4F4F6]">
+                  Ask about architecture, findings, files, or remediation strategy.
+                </p>
                 <div className="flex flex-wrap justify-center gap-2">
                   {[
                     'Which critical findings should we fix first and why?',
@@ -172,7 +176,7 @@ export function AssistantPage() {
                       key={prompt}
                       type="button"
                       onClick={() => setQuestion(prompt)}
-                      className="px-3 py-1.5 rounded-md border border-[#E8E8ED] dark:border-[#2B2B34] text-xs hover:border-[#1E7A5A]"
+                      className="px-3 py-1.5 rounded-md border border-[#E8E8ED] dark:border-[#2B2B34] bg-[#F8F8FA]/60 dark:bg-[#19191F]/60 text-xs text-[#40516A] dark:text-[#CBD5E1] hover:border-[#1E7A5A] hover:text-[#0B1320] dark:hover:text-white transition-colors"
                     >
                       {prompt}
                     </button>
@@ -185,16 +189,16 @@ export function AssistantPage() {
                   key={i}
                   className={`p-4 rounded-lg border text-sm ${
                     m.role === 'user'
-                      ? 'border-[#1E7A5A]/30 bg-[#1E7A5A]/5 ml-8'
-                      : 'border-[#E8E8ED] dark:border-[#2B2B34] bg-[#F8F8FA] dark:bg-[#19191F] mr-8'
+                      ? 'border-[#1E7A5A]/30 bg-[#1E7A5A]/5 ml-4 sm:ml-8'
+                      : 'border-[#E8E8ED] dark:border-[#2B2B34] bg-[#F8F8FA] dark:bg-[#19191F] mr-4 sm:mr-8'
                   }`}
                 >
-                  <div className="text-[11px] font-semibold text-[#777783] mb-1.5">
+                  <div className="text-[11px] font-semibold text-[#526075] dark:text-[#98A6B8] mb-1.5">
                     {m.role === 'user' ? 'Developer' : 'AI Assistant'}
                   </div>
                   <div className="whitespace-pre-wrap leading-relaxed">{m.content}</div>
                   {m.evidenceFiles?.length ? (
-                    <div className="mt-2.5 pt-2 border-t border-[#E8E8ED] dark:border-[#2B2B34] text-[11px] font-mono text-[#777783]">
+                    <div className="mt-2.5 pt-2 border-t border-[#E8E8ED] dark:border-[#2B2B34] text-[11px] font-mono text-[#526075] dark:text-[#98A6B8]">
                       Referenced files: {m.evidenceFiles.join(', ')}
                     </div>
                   ) : null}

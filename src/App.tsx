@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ReactNode } from 'react';
-import { BrowserRouter, HashRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { LandingPage } from './pages/public/LandingPage';
@@ -42,11 +42,17 @@ function WorkspaceFallback() {
 
 function ProtectedRoute({ children }: { children: ReactNode }) {
   const { loading, isAuthenticated } = useAuth();
+  const location = useLocation();
   if (loading) {
     return <WorkspaceFallback />;
   }
   if (!isAuthenticated) {
-    return <Navigate to="/login" replace />;
+    const requested = `${location.pathname}${location.search}`;
+    const nextParam =
+      requested.startsWith('/app/') && requested !== '/app/dashboard'
+        ? `?next=${encodeURIComponent(requested)}`
+        : '';
+    return <Navigate to={`/login${nextParam}`} replace />;
   }
   return <Suspense fallback={<WorkspaceFallback />}>{children}</Suspense>;
 }

@@ -151,7 +151,7 @@ export function RepositoriesPage() {
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
               <h2 className="font-display text-base font-semibold">Import GitHub Repository</h2>
-              <p className="text-xs text-[#777783] dark:text-[#9898A6] mt-0.5">
+              <p className="text-xs text-[#526075] dark:text-[#98A6B8] mt-0.5">
                 {session?.github.connected
                   ? `Connected to GitHub as @${session.github.githubUsername}`
                   : 'Import any public GitHub repository by owner/name, or add a Personal Access Token for private repositories and PRs.'}
@@ -164,7 +164,7 @@ export function RepositoriesPage() {
                   onClick={handleLoadGitHubList}
                   className="glass-btn-secondary inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap"
                 >
-                  <Github className="h-3.5 w-3.5" />
+                  <Github className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Browse Authorized Repos</span>
                 </button>
               ) : (
@@ -173,7 +173,7 @@ export function RepositoriesPage() {
                   onClick={() => setShowTokenForm((v) => !v)}
                   className="glass-btn-secondary inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap"
                 >
-                  <Github className="h-3.5 w-3.5" />
+                  <Github className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{showTokenForm ? 'Hide Token Form' : 'Add Access Token'}</span>
                 </button>
               )}
@@ -247,10 +247,10 @@ export function RepositoriesPage() {
                     key={g.id}
                     type="button"
                     onClick={(e) => handleImport(e, g.fullName)}
-                    className="p-2.5 text-left rounded-md border border-[#E8E8ED] dark:border-[#2B2B34] bg-white dark:bg-[#101014] hover:border-[#1E7A5A] text-xs"
+                    className="p-2.5 text-left rounded-md border border-[#E8E8ED] dark:border-[#2B2B34] bg-white dark:bg-[#101014] hover:border-[#1E7A5A] text-xs transition-colors"
                   >
                     <div className="font-semibold truncate">{g.fullName}</div>
-                    <div className="text-[#777783] mt-0.5 truncate">{g.language} · {g.isPrivate ? 'Private' : 'Public'}</div>
+                    <div className="text-[#526075] dark:text-[#98A6B8] mt-0.5 truncate">{g.language} · {g.isPrivate ? 'Private' : 'Public'}</div>
                   </button>
                 ))}
               </div>
@@ -259,9 +259,9 @@ export function RepositoriesPage() {
         </div>
 
         {/* Search & Filter Toolbar */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="relative flex-1 max-w-md">
-            <Search className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#777783]" aria-hidden="true" />
+            <Search className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#526075] dark:text-[#98A6B8]" aria-hidden="true" />
             <label htmlFor="repo-search" className="sr-only">Search repositories</label>
             <input
               id="repo-search"
@@ -273,7 +273,7 @@ export function RepositoriesPage() {
             />
           </div>
 
-          <div className="glass-tab-bar flex flex-wrap items-center gap-1 p-1 rounded-lg">
+          <div className="glass-tab-bar flex items-center gap-1 p-1 rounded-lg overflow-x-auto max-w-full">
             {[
               { id: 'all', label: 'All' },
               { id: 'healthy', label: 'Healthy' },
@@ -285,10 +285,10 @@ export function RepositoriesPage() {
                 key={tab.id}
                 type="button"
                 onClick={() => setStatusFilter(tab.id)}
-                className={`px-3 py-1 rounded-md text-xs font-medium whitespace-nowrap transition-all ${
+                className={`px-3 py-1 rounded-md text-xs font-medium whitespace-nowrap shrink-0 transition-all ${
                   statusFilter === tab.id
                     ? 'glass-tab-active'
-                    : 'text-[#777783] hover:text-[#17171C] dark:hover:text-white'
+                    : 'text-[#526075] dark:text-[#98A6B8] hover:text-[#0B1320] dark:hover:text-white'
                 }`}
               >
                 {tab.label}
@@ -300,15 +300,19 @@ export function RepositoriesPage() {
         {/* Repositories Table */}
         <div className="border border-[#E8E8ED] dark:border-[#2B2B34] rounded-lg overflow-hidden">
           {loading ? (
-            <div className="p-8 text-center text-sm text-[#777783]">Loading repositories...</div>
+            <div className="p-4 space-y-3 animate-pulse" aria-busy="true" aria-label="Loading repositories">
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="h-12 rounded-md bg-[#F8F8FA] dark:bg-[#19191F]" />
+              ))}
+            </div>
           ) : filtered.length === 0 ? (
-            <div className="p-10 text-center text-sm text-[#777783]">
+            <div className="p-10 text-center text-sm text-[#526075] dark:text-[#98A6B8]">
               No repositories match your current filter. Import a repository above to begin scanning.
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
-                <thead className="bg-[#F8F8FA] dark:bg-[#19191F] border-b border-[#E8E8ED] dark:border-[#2B2B34] text-xs text-[#777783] dark:text-[#9898A6]">
+                <thead className="bg-[#F8F8FA] dark:bg-[#19191F] border-b border-[#E8E8ED] dark:border-[#2B2B34] text-xs text-[#526075] dark:text-[#98A6B8]">
                   <tr>
                     <th className="py-3 px-4 font-semibold">Repository</th>
                     <th className="py-3 px-4 font-semibold">Language</th>
@@ -320,33 +324,33 @@ export function RepositoriesPage() {
                 </thead>
                 <tbody className="divide-y divide-[#E8E8ED] dark:divide-[#2B2B34]">
                   {filtered.map((repo) => (
-                    <tr key={repo.id} className="hover:bg-[#F8F8FA]/60 dark:hover:bg-[#19191F]/60">
+                    <tr key={repo.id} className="hover:bg-[#F8F8FA]/60 dark:hover:bg-[#19191F]/60 transition-colors">
                       <td className="py-3 px-4">
-                        <Link to={`/app/repositories/${repo.id}`} className="font-semibold hover:text-[#165B43] dark:text-[#34D399]">
+                        <Link to={`/app/repositories/${repo.id}`} className="font-semibold hover:text-[#165B43] dark:hover:text-[#34D399]">
                           {repo.fullName}
                         </Link>
-                        <div className="text-xs text-[#777783] dark:text-[#9898A6] truncate max-w-md">
+                        <div className="text-xs text-[#526075] dark:text-[#98A6B8] truncate max-w-md">
                           {repo.description || 'Connected GitHub repository'}
                         </div>
                       </td>
                       <td className="py-3 px-4 text-xs">{repo.language}</td>
                       <td className="py-3 px-4 font-mono text-xs">
-                        <span className="inline-flex items-center gap-1">
-                          <GitBranch className="h-3 w-3 text-[#777783]" aria-hidden="true" />
+                        <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                          <GitBranch className="h-3 w-3 text-[#526075] dark:text-[#98A6B8]" aria-hidden="true" />
                           {repo.defaultBranch}
                         </span>
                       </td>
                       <td className="py-3 px-4">
                         <StatusLabel status={repo.status} />
                       </td>
-                      <td className="py-3 px-4 text-right font-mono font-semibold tabular-nums">
+                      <td className="py-3 px-4 text-right font-mono font-semibold tabular-nums whitespace-nowrap">
                         {repo.healthScore !== null ? `${repo.healthScore}/100` : '—'}
                       </td>
                       <td className="py-3 px-4 text-right">
-                        <div className="inline-flex items-center gap-3">
+                        <div className="inline-flex items-center gap-2">
                           <Link
                             to={`/app/scanner?repoId=${repo.id}`}
-                            className="text-xs font-semibold text-[#165B43] dark:text-[#34D399] hover:underline whitespace-nowrap"
+                            className="px-2 py-1 text-xs font-semibold text-[#165B43] dark:text-[#34D399] hover:underline whitespace-nowrap"
                           >
                             Scan
                           </Link>
@@ -355,9 +359,9 @@ export function RepositoriesPage() {
                             disabled={deletingId === repo.id}
                             onClick={() => handleDelete(repo)}
                             aria-label={`Remove ${repo.fullName}`}
-                            className="p-1 text-[#777783] dark:text-[#9898A6] hover:text-red-600 dark:hover:text-red-400 disabled:opacity-40 transition-colors"
+                            className="min-w-[36px] min-h-[36px] p-2 inline-flex items-center justify-center rounded-md text-[#526075] dark:text-[#98A6B8] hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 disabled:opacity-40 transition-colors"
                           >
-                            <Trash2 className="h-3.5 w-3.5" />
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
                         </div>
                       </td>

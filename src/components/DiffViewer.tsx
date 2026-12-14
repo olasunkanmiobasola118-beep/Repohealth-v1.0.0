@@ -16,16 +16,16 @@ export function DiffViewer({ filePath, originalCode, proposedCode }: DiffViewerP
 
   return (
     <div className="border border-[#E8E8ED] dark:border-[#2B2B34] rounded-lg overflow-hidden bg-white dark:bg-[#101014]">
-      <div className="flex items-center justify-between px-4 py-2.5 bg-[#F8F8FA] dark:bg-[#19191F] border-b border-[#E8E8ED] dark:border-[#2B2B34]">
-        <span className="font-mono text-xs text-[#17171C] dark:text-[#F4F4F6] truncate">{filePath}</span>
-        <div className="flex items-center gap-1 p-0.5 bg-[#E8E8ED]/60 dark:bg-[#2B2B34] rounded-md shrink-0">
+      <div className="flex items-center justify-between gap-3 px-4 py-2.5 bg-[#F8F8FA] dark:bg-[#19191F] border-b border-[#E8E8ED] dark:border-[#2B2B34]">
+        <span className="font-mono text-xs text-[#0B1320] dark:text-[#F4F4F6] truncate">{filePath}</span>
+        <div className="glass-tab-bar flex items-center gap-1 p-0.5 rounded-md shrink-0">
           <button
             type="button"
             onClick={() => setMode('unified')}
             className={`px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap ${
               mode === 'unified'
-                ? 'bg-white dark:bg-[#101014] text-[#17171C] dark:text-[#F4F4F6]'
-                : 'text-[#777783] dark:text-[#9898A6] hover:text-[#17171C] dark:hover:text-white'
+                ? 'glass-tab-active'
+                : 'text-[#526075] dark:text-[#98A6B8] hover:text-[#0B1320] dark:hover:text-white'
             }`}
           >
             Unified
@@ -35,8 +35,8 @@ export function DiffViewer({ filePath, originalCode, proposedCode }: DiffViewerP
             onClick={() => setMode('split')}
             className={`px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap ${
               mode === 'split'
-                ? 'bg-white dark:bg-[#101014] text-[#17171C] dark:text-[#F4F4F6]'
-                : 'text-[#777783] dark:text-[#9898A6] hover:text-[#17171C] dark:hover:text-white'
+                ? 'glass-tab-active'
+                : 'text-[#526075] dark:text-[#98A6B8] hover:text-[#0B1320] dark:hover:text-white'
             }`}
           >
             Side-by-Side
@@ -47,7 +47,7 @@ export function DiffViewer({ filePath, originalCode, proposedCode }: DiffViewerP
       {mode === 'unified' ? (
         <div className="overflow-x-auto font-mono text-xs leading-6">
           {lines.length === 0 ? (
-            <div className="p-4 text-[#777783] dark:text-[#9898A6]">No textual changes in this patch.</div>
+            <div className="p-4 text-[#526075] dark:text-[#98A6B8]">No textual changes in this patch.</div>
           ) : (
             <table className="w-full border-collapse">
               <tbody>
@@ -59,17 +59,17 @@ export function DiffViewer({ filePath, originalCode, proposedCode }: DiffViewerP
                         ? 'bg-red-50 dark:bg-red-950/30 text-red-900 dark:text-red-200'
                         : line.type === 'header'
                           ? 'bg-[#F1F5F9] dark:bg-[#0E1626] text-[#165B43] dark:text-[#34D399]'
-                          : 'text-[#17171C] dark:text-[#D4D4DC]';
+                          : 'text-[#0B1320] dark:text-[#D4D4DC]';
 
                   const prefix =
                     line.type === 'added' ? '+' : line.type === 'removed' ? '-' : line.type === 'header' ? '' : ' ';
 
                   return (
                     <tr key={idx} className={rowCls}>
-                      <td className="w-10 select-none text-right pr-2 text-[11px] text-[#777783] dark:text-[#6E6E7D] tabular-nums border-r border-[#E8E8ED] dark:border-[#2B2B34]">
+                      <td className="w-10 select-none text-right pr-2 text-[11px] text-[#526075] dark:text-[#8A99AD] tabular-nums border-r border-[#E8E8ED] dark:border-[#2B2B34]">
                         {line.oldLineNumber ?? ''}
                       </td>
-                      <td className="w-10 select-none text-right pr-2 text-[11px] text-[#777783] dark:text-[#6E6E7D] tabular-nums border-r border-[#E8E8ED] dark:border-[#2B2B34]">
+                      <td className="w-10 select-none text-right pr-2 text-[11px] text-[#526075] dark:text-[#8A99AD] tabular-nums border-r border-[#E8E8ED] dark:border-[#2B2B34]">
                         {line.newLineNumber ?? ''}
                       </td>
                       <td className="px-3 whitespace-pre">
@@ -86,26 +86,26 @@ export function DiffViewer({ filePath, originalCode, proposedCode }: DiffViewerP
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-[#E8E8ED] dark:divide-[#2B2B34] font-mono text-xs leading-6">
           <div className="overflow-x-auto">
-            <div className="px-3 py-1.5 text-[11px] font-sans font-medium text-[#777783] dark:text-[#9898A6] border-b border-[#E8E8ED] dark:border-[#2B2B34] bg-[#F8F8FA]/60 dark:bg-[#19191F]/60">
+            <div className="px-3 py-1.5 text-[11px] font-sans font-medium text-[#526075] dark:text-[#98A6B8] border-b border-[#E8E8ED] dark:border-[#2B2B34] bg-[#F8F8FA]/60 dark:bg-[#19191F]/60">
               Original Source
             </div>
-            <pre className="p-3 text-[#17171C] dark:text-[#D4D4DC]">
+            <pre className="p-3 text-[#0B1320] dark:text-[#D4D4DC]">
               {origLines.map((l, i) => (
                 <div key={i} className="flex gap-3">
-                  <span className="w-7 text-right text-[#777783] select-none tabular-nums">{i + 1}</span>
+                  <span className="w-7 text-right text-[#526075] dark:text-[#8A99AD] select-none tabular-nums">{i + 1}</span>
                   <span className="whitespace-pre">{l}</span>
                 </div>
               ))}
             </pre>
           </div>
           <div className="overflow-x-auto">
-            <div className="px-3 py-1.5 text-[11px] font-sans font-medium text-[#777783] dark:text-[#9898A6] border-b border-[#E8E8ED] dark:border-[#2B2B34] bg-[#F8F8FA]/60 dark:bg-[#19191F]/60">
+            <div className="px-3 py-1.5 text-[11px] font-sans font-medium text-[#526075] dark:text-[#98A6B8] border-b border-[#E8E8ED] dark:border-[#2B2B34] bg-[#F8F8FA]/60 dark:bg-[#19191F]/60">
               Proposed Fix
             </div>
-            <pre className="p-3 text-[#17171C] dark:text-[#D4D4DC]">
+            <pre className="p-3 text-[#0B1320] dark:text-[#D4D4DC]">
               {propLines.map((l, i) => (
                 <div key={i} className="flex gap-3">
-                  <span className="w-7 text-right text-[#777783] select-none tabular-nums">{i + 1}</span>
+                  <span className="w-7 text-right text-[#526075] dark:text-[#8A99AD] select-none tabular-nums">{i + 1}</span>
                   <span className="whitespace-pre">{l}</span>
                 </div>
               ))}

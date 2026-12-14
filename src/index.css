@@ -88,6 +88,11 @@
   code, pre, .font-mono {
     font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   }
+
+  :focus-visible {
+    outline: 2px solid var(--accent-primary);
+    outline-offset: 2px;
+  }
 }
 
 .tabular-nums {
@@ -351,7 +356,7 @@
 [data-theme="light"] {
   --font-display: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-editorial: 'Newsreader', Georgia, 'Times New Roman', serif;
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
   --bg-page: #F4F6FA;
@@ -374,7 +379,7 @@
 
   --text-main: #151A26;
   --text-secondary: #40516A;
-  --text-muted: #64748B;
+  --text-muted: #526075;
   --border: #DFE4EA;
   --border-strong: #CBD4DF;
 
@@ -389,7 +394,7 @@
 [data-theme="dark"] {
   --font-display: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-editorial: 'Newsreader', Georgia, 'Times New Roman', serif;
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
   --bg-page: #0A0F0E;
@@ -562,13 +567,13 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 24px;
+  gap: clamp(12px, 2vw, 24px);
 }
 
 .rh-landing-root .nav-links {
   display: flex;
   align-items: center;
-  gap: 28px;
+  gap: clamp(14px, 1.9vw, 28px);
 }
 
 .rh-landing-root .nav-link {
@@ -839,66 +844,6 @@
   align-items: center;
 }
 
-.rh-landing-root .hero-eyebrow-wrap {
-  display: inline-flex;
-  align-items: center;
-  gap: 11px;
-  margin-bottom: 28px;
-  padding: 5px 14px;
-  border-radius: 6px;
-  background-color: var(--bg-subtle);
-  border: 1px solid var(--border);
-  max-width: 100%;
-}
-
-.rh-landing-root .status-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 2px;
-  background-color: var(--brand-accent);
-  flex-shrink: 0;
-}
-
-.rh-landing-root .status-tag {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: -0.01em;
-  color: var(--text-main);
-  white-space: nowrap;
-  line-height: 1;
-}
-
-.rh-landing-root .status-divider {
-  width: 1px;
-  height: 13px;
-  background-color: var(--border-strong);
-  flex-shrink: 0;
-}
-
-.rh-landing-root .status-editorial {
-  font-family: var(--font-editorial);
-  font-style: italic;
-  font-size: 14.5px;
-  font-weight: 400;
-  letter-spacing: -0.005em;
-  color: var(--text-secondary);
-  line-height: 1.2;
-}
-
-@media (max-width: 480px) {
-  .rh-landing-root .hero-eyebrow-wrap {
-    padding: 5px 11px;
-    gap: 8px;
-  }
-  .rh-landing-root .status-tag {
-    font-size: 11px;
-  }
-  .rh-landing-root .status-editorial {
-    font-size: 13.5px;
-  }
-}
-
 .rh-landing-root .hero-headline {
   font-family: var(--font-display);
   font-size: clamp(2.85rem, 5.6vw, 4.65rem);
@@ -906,6 +851,7 @@
   line-height: 1.07;
   letter-spacing: -0.035em;
   color: var(--text-main);
+  text-wrap: balance;
   margin-bottom: 24px;
 }
 
@@ -1103,6 +1049,7 @@
   line-height: 1.15;
   letter-spacing: -0.032em;
   color: var(--text-main);
+  text-wrap: balance;
 }
 
 .rh-landing-root .section-title .editorial-italic {
@@ -1407,6 +1354,7 @@
   line-height: 1.16;
   letter-spacing: -0.03em;
   color: var(--text-main);
+  text-wrap: balance;
   margin-bottom: 12px;
 }
 
@@ -1617,8 +1565,8 @@
 }
 
 .rh-landing-root .modal-close {
-  width: 30px;
-  height: 30px;
+  width: 36px;
+  height: 36px;
   border-radius: 6px;
   border: 1px solid transparent;
   background: transparent;
@@ -1835,7 +1783,6 @@
   .rh-landing-root .lens-word,
   .rh-landing-root .nav-link-label,
   .rh-landing-root .btn-label,
-  .rh-landing-root .eyebrow-text,
   .rh-landing-root .feature-index,
   .rh-landing-root .step-num-text,
   .rh-landing-root .footer-link-label {

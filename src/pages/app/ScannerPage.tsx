@@ -179,7 +179,7 @@ export function ScannerPage() {
         >
           <div>
             <h2 className="font-display text-base font-semibold">Configure Scan</h2>
-            <p className="text-xs text-[#777783] dark:text-[#9898A6] mt-0.5">
+            <p className="text-xs text-[#526075] dark:text-[#98A6B8] mt-0.5">
               Select a target repository, branch, and scan profile to begin.
             </p>
           </div>
@@ -196,7 +196,7 @@ export function ScannerPage() {
                   const found = repos.find((r) => String(r.id) === e.target.value);
                   if (found) setBranch(found.defaultBranch);
                 }}
-                className="w-full px-3 py-2 rounded-md border border-[#E8E8ED] dark:border-[#2B2B34] bg-white dark:bg-[#101014] text-sm"
+                className="w-full px-3 py-2 rounded-md border border-[#E8E8ED] dark:border-[#2B2B34] bg-white dark:bg-[#101014] text-sm focus:outline-none focus:border-[#1E7A5A]"
               >
                 {repos.length === 0 ? (
                   <option value="">No repositories imported</option>
@@ -215,7 +215,7 @@ export function ScannerPage() {
                 type="text"
                 value={branch}
                 onChange={(e) => setBranch(e.target.value)}
-                className="w-full px-3 py-2 rounded-md border border-[#E8E8ED] dark:border-[#2B2B34] bg-white dark:bg-[#101014] text-sm font-mono"
+                className="w-full px-3 py-2 rounded-md border border-[#E8E8ED] dark:border-[#2B2B34] bg-white dark:bg-[#101014] text-sm font-mono focus:outline-none focus:border-[#1E7A5A]"
               />
             </div>
           </div>
@@ -241,7 +241,7 @@ export function ScannerPage() {
                   className={`px-3 py-2 rounded-md text-xs font-medium border text-left transition-colors ${
                     scanType === profile.id
                       ? 'border-[#1E7A5A] bg-white dark:bg-[#101014] text-[#165B43] dark:text-[#34D399] font-semibold'
-                      : 'border-[#E8E8ED] dark:border-[#2B2B34] bg-white/60 dark:bg-[#101014]/60 text-[#555562] dark:text-[#9898A6]'
+                      : 'border-[#E8E8ED] dark:border-[#2B2B34] bg-white/60 dark:bg-[#101014]/60 text-[#526075] dark:text-[#98A6B8] hover:text-[#0B1320] dark:hover:text-white'
                   }`}
                 >
                   {profile.label}
@@ -259,7 +259,7 @@ export function ScannerPage() {
                     type="checkbox"
                     checked={enabledAnalyzers.includes(a.id)}
                     onChange={() => toggleAnalyzer(a.id)}
-                    className="rounded border-[#E8E8ED]"
+                    className="h-4 w-4 rounded border-[#E8E8ED] accent-[#165B43]"
                   />
                   <span>{a.label}</span>
                 </label>
@@ -300,7 +300,7 @@ export function ScannerPage() {
           </div>
 
           {!activeJob ? (
-            <p className="text-sm text-[#777783] dark:text-[#9898A6]">
+            <p className="text-sm text-[#526075] dark:text-[#98A6B8] leading-relaxed">
               Start a scan on the left to track progress, analyzed files, and your repository&apos;s health score.
             </p>
           ) : (
@@ -322,19 +322,19 @@ export function ScannerPage() {
 
               <dl className="space-y-2 text-xs border-t border-[#E8E8ED] dark:border-[#2B2B34] pt-4">
                 <div className="flex justify-between">
-                  <dt className="text-[#777783] dark:text-[#9898A6]">Status</dt>
+                  <dt className="text-[#526075] dark:text-[#98A6B8]">Status</dt>
                   <dd className="font-semibold capitalize">{activeJob.status}</dd>
                 </div>
                 <div className="flex justify-between">
-                  <dt className="text-[#777783] dark:text-[#9898A6]">Files Analyzed</dt>
+                  <dt className="text-[#526075] dark:text-[#98A6B8]">Files Analyzed</dt>
                   <dd className="font-mono tabular-nums">{activeJob.filesAnalyzed} / {activeJob.totalFiles}</dd>
                 </div>
                 <div className="flex justify-between">
-                  <dt className="text-[#777783] dark:text-[#9898A6]">Findings Discovered</dt>
+                  <dt className="text-[#526075] dark:text-[#98A6B8]">Findings Discovered</dt>
                   <dd className="font-mono tabular-nums">{activeJob.findingsCount}</dd>
                 </div>
                 <div className="flex justify-between">
-                  <dt className="text-[#777783] dark:text-[#9898A6]">Health Score</dt>
+                  <dt className="text-[#526075] dark:text-[#98A6B8]">Health Score</dt>
                   <dd className="font-mono font-semibold tabular-nums">
                     {activeJob.healthScore !== null ? `${activeJob.healthScore}/100` : 'Pending'}
                   </dd>

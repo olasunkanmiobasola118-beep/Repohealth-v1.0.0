@@ -179,7 +179,14 @@ export function LandingPage() {
     closeDrawer();
     releaseFocusRef.current();
     setActiveModal(null);
-    navigate(isAuthenticated ? '/app/repositories' : '/register');
+    navigate(isAuthenticated ? '/app/dashboard' : '/register');
+  }, [closeDrawer, isAuthenticated, navigate]);
+
+  const handleSignIn = useCallback(() => {
+    closeDrawer();
+    releaseFocusRef.current();
+    setActiveModal(null);
+    navigate(isAuthenticated ? '/app/dashboard' : '/login');
   }, [closeDrawer, isAuthenticated, navigate]);
 
   // Navbar scroll state
@@ -215,8 +222,7 @@ export function LandingPage() {
       const heroTl = gsap.timeline({ defaults: { ease: 'power3.out' } });
 
       heroTl
-        .from('.hero-eyebrow-wrap', { y: 10, opacity: 0, duration: 0.48, clearProps: 'transform,opacity' })
-        .from('.hero-word', { y: 20, opacity: 0, duration: 0.58, stagger: 0.08, clearProps: 'transform,opacity' }, '-=0.25')
+        .from('.hero-word', { y: 20, opacity: 0, duration: 0.58, stagger: 0.08, clearProps: 'transform,opacity' })
         .from('.hero-desc', { y: 14, opacity: 0, duration: 0.55, clearProps: 'transform,opacity' }, '-=0.3')
         .from('.hero-ctas', { y: 14, opacity: 0, duration: 0.52, clearProps: 'transform,opacity' }, '-=0.3')
         .from('.hero-caption', { y: 10, opacity: 0, duration: 0.45, clearProps: 'transform,opacity' }, '-=0.3')
@@ -666,14 +672,35 @@ export function LandingPage() {
             >
               <ThemeIcon />
             </button>
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              onClick={handleGetStarted}
-              data-focus="control"
-            >
-              <span className="btn-label">{isAuthenticated ? 'Open workspace' : 'Get started'}</span>
-            </button>
+            {isAuthenticated ? (
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={handleGetStarted}
+                data-focus="control"
+              >
+                <span className="btn-label">Open workspace</span>
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={handleSignIn}
+                  data-focus="control"
+                >
+                  <span className="btn-label">Sign in</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={handleGetStarted}
+                  data-focus="control"
+                >
+                  <span className="btn-label">Get started</span>
+                </button>
+              </>
+            )}
           </div>
 
           <div className="mobile-controls">
@@ -730,9 +757,20 @@ export function LandingPage() {
             </button>
           </div>
           <div className="mobile-drawer-actions">
-            <button type="button" className="btn btn-primary btn-sm" onClick={handleGetStarted}>
-              <span className="btn-label">{isAuthenticated ? 'Open workspace' : 'Get started'}</span>
-            </button>
+            {isAuthenticated ? (
+              <button type="button" className="btn btn-primary btn-sm" onClick={handleGetStarted}>
+                <span className="btn-label">Open workspace</span>
+              </button>
+            ) : (
+              <>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={handleSignIn}>
+                  <span className="btn-label">Sign in</span>
+                </button>
+                <button type="button" className="btn btn-primary btn-sm" onClick={handleGetStarted}>
+                  <span className="btn-label">Get started</span>
+                </button>
+              </>
+            )}
           </div>
         </div>
       </header>
@@ -752,15 +790,6 @@ export function LandingPage() {
               <CornerTickSvg position="br" />
 
               <div className="hero-body">
-                <div className="hero-eyebrow-wrap">
-                  <span className="status-dot" aria-hidden="true" />
-                  <span className="status-tag">Static Analysis</span>
-                  <span className="status-divider" aria-hidden="true" />
-                  <span className="status-editorial" data-text-lens="1.08">
-                    Automated security &amp; code health audits
-                  </span>
-                </div>
-
                 <h1 className="hero-headline" data-text-lens="1.13">
                   <span className="hero-word">Your</span>{' '}
                   <span className="hero-word">codebase</span>{' '}
@@ -779,19 +808,34 @@ export function LandingPage() {
                     onClick={handleGetStarted}
                     data-focus="control"
                   >
-                    <span className="btn-label">{isAuthenticated ? 'Open workspace' : 'Start analyzing'}</span>
+                    <span className="btn-label">{isAuthenticated ? 'Open workspace' : 'Get started'}</span>
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                       <path d="M5 12h14" />
                       <path d="m12 5 7 7-7 7" />
                     </svg>
                   </button>
-                  <a href="#features" className="btn btn-secondary btn-lg" data-focus="control">
-                    <span className="btn-label">Explore the platform</span>
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M5 12h14" />
-                      <path d="m12 5 7 7-7 7" />
-                    </svg>
-                  </a>
+                  {isAuthenticated ? (
+                    <a href="#features" className="btn btn-secondary btn-lg" data-focus="control">
+                      <span className="btn-label">Explore the platform</span>
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M5 12h14" />
+                        <path d="m12 5 7 7-7 7" />
+                      </svg>
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-lg"
+                      onClick={handleSignIn}
+                      data-focus="control"
+                    >
+                      <span className="btn-label">Sign in</span>
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M5 12h14" />
+                        <path d="m12 5 7 7-7 7" />
+                      </svg>
+                    </button>
+                  )}
                 </div>
 
                 <p className="hero-caption" data-text-lens="1.08">

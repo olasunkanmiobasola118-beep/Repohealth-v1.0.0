@@ -81,23 +81,23 @@ function FindingsExplorer({
     <AppShell title={title}>
       <div className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-1 p-1 rounded-md bg-[#F8F8FA] dark:bg-[#19191F] border border-[#E8E8ED] dark:border-[#2B2B34]">
+          <div className="glass-tab-bar flex items-center gap-1 p-1 rounded-lg overflow-x-auto max-w-full">
             {['all', 'critical', 'high', 'medium', 'low', 'info'].map((sev) => (
               <button
                 key={sev}
                 type="button"
                 onClick={() => setSevFilter(sev)}
-                className={`px-3 py-1 rounded text-xs font-medium capitalize ${
+                className={`px-3 py-1 rounded-md text-xs font-medium capitalize whitespace-nowrap shrink-0 transition-all ${
                   sevFilter === sev
-                    ? 'bg-white dark:bg-[#101014] text-[#17171C] dark:text-white border border-[#E8E8ED] dark:border-[#2B2B34]'
-                    : 'text-[#777783] dark:text-[#9898A6]'
+                    ? 'glass-tab-active'
+                    : 'text-[#526075] dark:text-[#98A6B8] hover:text-[#0B1320] dark:hover:text-white'
                 }`}
               >
                 {sev}
               </button>
             ))}
           </div>
-          <span className="text-xs font-mono text-[#777783] dark:text-[#9898A6] tabular-nums">{filtered.length} finding(s)</span>
+          <span className="text-xs font-mono text-[#526075] dark:text-[#98A6B8] tabular-nums">{filtered.length} finding(s)</span>
         </div>
 
         {error ? (
@@ -108,13 +108,17 @@ function FindingsExplorer({
 
         <div className="border border-[#E8E8ED] dark:border-[#2B2B34] rounded-lg overflow-hidden">
           {loading ? (
-            <div className="p-8 text-center text-sm text-[#777783] dark:text-[#9898A6]">Loading findings...</div>
+            <div className="p-4 space-y-3 animate-pulse" aria-busy="true" aria-label="Loading findings">
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="h-12 rounded-md bg-[#F8F8FA] dark:bg-[#19191F]" />
+              ))}
+            </div>
           ) : filtered.length === 0 ? (
-            <div className="p-10 text-center text-sm text-[#777783] dark:text-[#9898A6]">{emptyText}</div>
+            <div className="p-10 text-center text-sm text-[#526075] dark:text-[#98A6B8]">{emptyText}</div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
-                <thead className="bg-[#F8F8FA] dark:bg-[#19191F] border-b border-[#E8E8ED] dark:border-[#2B2B34] text-xs text-[#777783] dark:text-[#9898A6]">
+                <thead className="bg-[#F8F8FA] dark:bg-[#19191F] border-b border-[#E8E8ED] dark:border-[#2B2B34] text-xs text-[#526075] dark:text-[#98A6B8]">
                   <tr>
                     <th className="py-3 px-4 font-semibold">Finding</th>
                     <th className="py-3 px-4 font-semibold">Severity</th>
@@ -125,15 +129,15 @@ function FindingsExplorer({
                 </thead>
                 <tbody className="divide-y divide-[#E8E8ED] dark:divide-[#2B2B34]">
                   {filtered.map((f) => (
-                    <tr key={f.id} className="hover:bg-[#F8F8FA]/60 dark:hover:bg-[#19191F]/60">
+                    <tr key={f.id} className="hover:bg-[#F8F8FA]/60 dark:hover:bg-[#19191F]/60 transition-colors">
                       <td className="py-3 px-4">
                         <div className="font-semibold">{f.title}</div>
-                        <div className="text-xs font-mono text-[#777783] dark:text-[#9898A6] mt-0.5">
+                        <div className="text-xs font-mono text-[#526075] dark:text-[#98A6B8] mt-0.5">
                           {f.repositoryName} · {f.filePath}:{f.lineStart}
                         </div>
                       </td>
                       <td className="py-3 px-4"><SeverityLabel severity={f.severity} /></td>
-                      <td className="py-3 px-4 text-xs">{ENGINE_LABELS[f.scannerEngine] || f.category}</td>
+                      <td className="py-3 px-4 text-xs whitespace-nowrap">{ENGINE_LABELS[f.scannerEngine] || f.category}</td>
                       <td className="py-3 px-4"><StatusLabel status={f.status} /></td>
                       <td className="py-3 px-4 text-right whitespace-nowrap space-x-3">
                         <Link to={`/app/diagnosis?findingId=${f.id}`} className="text-xs font-semibold text-[#165B43] dark:text-[#34D399] hover:underline">
@@ -143,7 +147,7 @@ function FindingsExplorer({
                           <button
                             type="button"
                             onClick={() => toggleDismiss(f)}
-                            className="text-xs text-[#777783] dark:text-[#9898A6] hover:text-[#17171C] dark:hover:text-white"
+                            className="text-xs font-medium text-[#526075] dark:text-[#98A6B8] hover:text-[#0B1320] dark:hover:text-white"
                           >
                             {f.status === 'dismissed' ? 'Reopen' : 'Dismiss'}
                           </button>

@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
-import { eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import {
   aiModelPreferences,
@@ -9,7 +9,7 @@ import {
   workspaceMembers,
   workspaces,
 } from '../db/schema.ts';
-import { adminAuth } from '../lib/firebase-admin.ts';
+import { verifyFirebaseIdToken } from './firebase-id-token.ts';
 import {
   hashPassword,
   isValidEmail,
@@ -23,6 +23,7 @@ export interface AuthContext {
   uid: string;
   email: string;
   name: string;
+  avatarUrl: string | null;
   userId: number;
   workspaceId: number;
   workspaceName: string;
@@ -33,14 +34,12 @@ export interface AuthenticatedRequest extends Request {
   authCtx?: AuthContext;
 }
 
-async function seedDefaultAiSetup(workspaceId: number) {
-  const existingPrefs = await db
-    .select()
-    .from(aiModelPreferences)
-    .where(eq(aiModelPreferences.workspaceId, workspaceId));
+const inflightWorkspaceSetups = new Map<string, Promise<AuthContext>>();
 
-  if (existingPrefs.length === 0) {
-    await db.insert(aiModelPreferences).values({
+async function seedDefaultAiSetup(workspaceId: number) {
+  await db
+    .insert(aiModelPreferences)
+    .values({
       workspaceId,
       diagnosisProvider: 'gemini',
       diagnosisModel: 'gemini-4-hydrogen',
@@ -49,89 +48,141 @@ async function seedDefaultAiSetup(workspaceId: number) {
       assistantProvider: 'gemini',
       assistantModel: 'gemini-4-hydrogen',
       sendPrivateCodeConsent: true,
-    });
-  }
+    })
+    .onConflictDoNothing({ target: aiModelPreferences.workspaceId });
 
   const existingProviders = await db
-    .select()
+    .select({ providerKey: aiProviders.providerKey })
     .from(aiProviders)
     .where(eq(aiProviders.workspaceId, workspaceId));
 
-  if (existingProviders.length === 0) {
-    await db.insert(aiProviders).values([
-      {
-        workspaceId,
-        providerKey: 'gemini',
-        displayName: 'Google Gemini (Platform)',
-        baseUrl: 'https://generativelanguage.googleapis.com',
-        defaultModel: 'gemini-4-hydrogen',
-        isEnabled: true,
-        lastTestStatus: process.env.GEMINI_API_KEY ? 'ok' : 'untested',
-        lastTestMessage: process.env.GEMINI_API_KEY
-          ? 'Platform AI service active'
-          : 'Platform AI service unconfigured',
-      },
-      {
-        workspaceId,
-        providerKey: 'gemma',
-        displayName: 'Google Gemma Open Models',
-        baseUrl: '',
-        defaultModel: 'gemma-3-27b-it',
-        isEnabled: false,
-        lastTestStatus: 'untested',
-        lastTestMessage: 'Configure a vLLM, Ollama, or OpenRouter endpoint for Gemma',
-      },
-      {
-        workspaceId,
-        providerKey: 'deepseek',
-        displayName: 'DeepSeek Coder / Reasoner',
-        baseUrl: 'https://api.deepseek.com/v1',
-        defaultModel: 'deepseek-chat',
-        isEnabled: Boolean(process.env.DEEPSEEK_API_KEY),
-        lastTestStatus: process.env.DEEPSEEK_API_KEY ? 'untested' : 'untested',
-        lastTestMessage: 'Configure your DeepSeek API key in settings',
-      },
-      {
-        workspaceId,
-        providerKey: 'openai_compatible',
-        displayName: 'Custom OpenAI-Compatible',
-        baseUrl: '',
-        defaultModel: 'custom-model',
-        isEnabled: false,
-        lastTestStatus: 'untested',
-        lastTestMessage: 'Optional self-hosted vLLM / LiteLLM / OpenRouter gateway',
-      },
-    ]);
+  const existingKeys = new Set(existingProviders.map((p) => p.providerKey));
+  const defaults = [
+    {
+      workspaceId,
+      providerKey: 'gemini',
+      displayName: 'Google Gemini (Platform)',
+      baseUrl: 'https://generativelanguage.googleapis.com',
+      defaultModel: 'gemini-4-hydrogen',
+      isEnabled: true,
+      lastTestStatus: process.env.GEMINI_API_KEY ? 'ok' : 'untested',
+      lastTestMessage: process.env.GEMINI_API_KEY
+        ? 'Platform AI service active'
+        : 'Platform AI service unconfigured',
+    },
+    {
+      workspaceId,
+      providerKey: 'gemma',
+      displayName: 'Google Gemma Open Models',
+      baseUrl: '',
+      defaultModel: 'gemma-3-27b-it',
+      isEnabled: false,
+      lastTestStatus: 'untested',
+      lastTestMessage: 'Configure a vLLM, Ollama, or OpenRouter endpoint for Gemma',
+    },
+    {
+      workspaceId,
+      providerKey: 'deepseek',
+      displayName: 'DeepSeek Coder / Reasoner',
+      baseUrl: 'https://api.deepseek.com/v1',
+      defaultModel: 'deepseek-chat',
+      isEnabled: Boolean(process.env.DEEPSEEK_API_KEY),
+      lastTestStatus: 'untested',
+      lastTestMessage: 'Configure your DeepSeek API key in settings',
+    },
+    {
+      workspaceId,
+      providerKey: 'openai_compatible',
+      displayName: 'Custom OpenAI-Compatible',
+      baseUrl: '',
+      defaultModel: 'custom-model',
+      isEnabled: false,
+      lastTestStatus: 'untested',
+      lastTestMessage: 'Optional self-hosted vLLM / LiteLLM / OpenRouter gateway',
+    },
+  ].filter((p) => !existingKeys.has(p.providerKey));
+
+  if (defaults.length > 0) {
+    await db.insert(aiProviders).values(defaults);
   }
 }
 
-export async function getOrCreateUserAndWorkspace(params: {
+async function runGetOrCreateUserAndWorkspace(params: {
   uid: string;
   email: string;
   name: string;
   avatarUrl?: string | null;
+  emailVerified?: boolean;
 }): Promise<AuthContext> {
-  const [user] = await db
-    .insert(users)
-    .values({
-      uid: params.uid,
-      email: params.email,
-      name: params.name,
-      avatarUrl: params.avatarUrl || null,
-      role: 'owner',
-    })
-    .onConflictDoUpdate({
-      target: users.uid,
-      set: {
-        email: params.email,
-        name: params.name,
-        avatarUrl: params.avatarUrl || null,
-        updatedAt: new Date(),
-      },
-    })
-    .returning();
+  const cleanEmail = normalizeEmail(params.email);
+  const explicitName = params.name.trim();
+  const cleanName = explicitName || cleanEmail.split('@')[0] || 'Engineer';
 
-  const slug = `ws-${crypto.createHash('sha256').update(params.uid).digest('hex').slice(0, 20)}`;
+  let [user] = await db.select().from(users).where(eq(users.uid, params.uid));
+
+  if (!user && params.emailVerified && cleanEmail) {
+    const [byEmail] = await db
+      .select()
+      .from(users)
+      .where(sql`lower(${users.email}) = ${cleanEmail}`);
+    if (byEmail) {
+      if ((!byEmail.avatarUrl && params.avatarUrl) || (byEmail.name === 'Developer' && cleanName)) {
+        const [updated] = await db
+          .update(users)
+          .set({
+            avatarUrl: byEmail.avatarUrl || params.avatarUrl || null,
+            name: byEmail.name === 'Developer' ? cleanName : byEmail.name,
+            updatedAt: new Date(),
+          })
+          .where(eq(users.id, byEmail.id))
+          .returning();
+        user = updated || byEmail;
+      } else {
+        user = byEmail;
+      }
+    }
+  }
+
+  if (!user) {
+    [user] = await db
+      .insert(users)
+      .values({
+        uid: params.uid,
+        email: cleanEmail,
+        name: cleanName,
+        avatarUrl: params.avatarUrl || null,
+        role: 'owner',
+      })
+      .onConflictDoUpdate({
+        target: users.uid,
+        set: {
+          email: cleanEmail,
+          name: cleanName,
+          avatarUrl: params.avatarUrl || null,
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
+  } else if (
+    user.uid === params.uid &&
+    (user.email !== cleanEmail ||
+      (explicitName && user.name !== explicitName) ||
+      (params.avatarUrl && user.avatarUrl !== params.avatarUrl))
+  ) {
+    const [updated] = await db
+      .update(users)
+      .set({
+        email: cleanEmail,
+        name: explicitName || user.name,
+        avatarUrl: params.avatarUrl ?? user.avatarUrl,
+        updatedAt: new Date(),
+      })
+      .where(eq(users.id, user.id))
+      .returning();
+    if (updated) user = updated;
+  }
+
+  const slug = `ws-${crypto.createHash('sha256').update(user.uid).digest('hex').slice(0, 20)}`;
   let [ws] = await db.select().from(workspaces).where(eq(workspaces.ownerId, user.id));
   if (!ws) {
     [ws] = await db.select().from(workspaces).where(eq(workspaces.slug, slug));
@@ -141,7 +192,7 @@ export async function getOrCreateUserAndWorkspace(params: {
     const [created] = await db
       .insert(workspaces)
       .values({
-        name: `${params.name}'s Engineering Workspace`,
+        name: `${cleanName}'s Engineering Workspace`,
         slug,
         ownerId: user.id,
         plan: 'pro',
@@ -150,30 +201,57 @@ export async function getOrCreateUserAndWorkspace(params: {
       .returning();
 
     ws = created || (await db.select().from(workspaces).where(eq(workspaces.slug, slug)))[0];
+  }
 
+  const [existingMember] = await db
+    .select({ id: workspaceMembers.id })
+    .from(workspaceMembers)
+    .where(and(eq(workspaceMembers.workspaceId, ws.id), eq(workspaceMembers.userId, user.id)));
+
+  if (!existingMember) {
     await db.insert(workspaceMembers).values({
       workspaceId: ws.id,
       userId: user.id,
-      email: params.email,
-      name: params.name,
+      email: cleanEmail,
+      name: cleanName,
       role: 'owner',
       status: 'active',
     });
-
-    await seedDefaultAiSetup(ws.id);
-  } else {
-    await seedDefaultAiSetup(ws.id);
   }
+
+  await seedDefaultAiSetup(ws.id);
 
   return {
     uid: user.uid,
     email: user.email,
     name: user.name,
+    avatarUrl: user.avatarUrl ?? null,
     userId: user.id,
     workspaceId: ws.id,
     workspaceName: ws.name,
     role: 'owner',
   };
+}
+
+export async function getOrCreateUserAndWorkspace(params: {
+  uid: string;
+  email: string;
+  name: string;
+  avatarUrl?: string | null;
+  emailVerified?: boolean;
+}): Promise<AuthContext> {
+  const key = `${params.uid}:${normalizeEmail(params.email)}`;
+  const existing = inflightWorkspaceSetups.get(key);
+  if (existing) {
+    return existing;
+  }
+  const promise = runGetOrCreateUserAndWorkspace(params).finally(() => {
+    if (inflightWorkspaceSetups.get(key) === promise) {
+      inflightWorkspaceSetups.delete(key);
+    }
+  });
+  inflightWorkspaceSetups.set(key, promise);
+  return promise;
 }
 
 export async function registerLocalAccount(params: {
@@ -201,13 +279,16 @@ export async function registerLocalAccount(params: {
     throw new AuthRequestError(409, 'An account with this email already exists. Please sign in instead.');
   }
 
-  const [byEmail] = await db.select().from(users).where(eq(users.email, cleanEmail));
+  const [byEmail] = await db
+    .select()
+    .from(users)
+    .where(sql`lower(${users.email}) = ${cleanEmail}`);
   if (byEmail) {
     throw new AuthRequestError(
       409,
       byEmail.passwordHash
         ? 'An account with this email already exists. Please sign in instead.'
-        : 'An account with this email already exists via Google Sign-In and has no password set yet. Sign in with Google on an authorized domain and set a password in General Settings, or register with another email.'
+        : 'An account with this email already exists via Google Sign-In and has no password set yet. Sign in with Google and set a password in General Settings, or register with another email.'
     );
   }
 
@@ -249,12 +330,15 @@ export async function authenticateLocalAccount(params: {
   const localUid = `local:${cleanEmail}`;
   let [user] = await db.select().from(users).where(eq(users.uid, localUid));
   if (!user) {
-    const [byEmail] = await db.select().from(users).where(eq(users.email, cleanEmail));
+    const [byEmail] = await db
+      .select()
+      .from(users)
+      .where(sql`lower(${users.email}) = ${cleanEmail}`);
     if (byEmail) {
       if (!byEmail.passwordHash) {
         throw new AuthRequestError(
           401,
-          'This email is linked to Google Sign-In and has no password set yet. Sign in with Google on an authorized domain to set a password in General Settings, or create an account with a different email.'
+          'This email uses Google Sign-In and has no password set yet. Click "Continue with Google" above to sign in, then set a password in General Settings.'
         );
       }
       user = byEmail;
@@ -378,12 +462,14 @@ export async function resolveOptionalAuthContext(req: Request): Promise<AuthCont
   }
 
   try {
-    const decoded = await adminAuth.verifyIdToken(token);
+    const decoded = await verifyFirebaseIdToken(token);
+    if (!decoded.email) return null;
     return getOrCreateUserAndWorkspace({
       uid: decoded.uid,
-      email: (decoded.email || 'user@repohealth.dev').toLowerCase(),
-      name: decoded.name || decoded.email?.split('@')[0] || 'Engineer',
+      email: decoded.email.toLowerCase(),
+      name: decoded.name || '',
       avatarUrl: decoded.picture || null,
+      emailVerified: Boolean(decoded.email_verified),
     });
   } catch {
     return null;
@@ -444,12 +530,16 @@ export const requireAuth = async (
     }
 
     try {
-      const decoded = await adminAuth.verifyIdToken(token);
+      const decoded = await verifyFirebaseIdToken(token);
+      if (!decoded.email) {
+        return res.status(401).json({ error: 'Unauthorized: Account email address is required.' });
+      }
       req.authCtx = await getOrCreateUserAndWorkspace({
         uid: decoded.uid,
-        email: (decoded.email || 'user@repohealth.dev').toLowerCase(),
-        name: decoded.name || decoded.email?.split('@')[0] || 'Engineer',
+        email: decoded.email.toLowerCase(),
+        name: decoded.name || '',
         avatarUrl: decoded.picture || null,
+        emailVerified: Boolean(decoded.email_verified),
       });
       return next();
     } catch (error) {

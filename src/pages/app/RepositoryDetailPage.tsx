@@ -73,7 +73,15 @@ export function RepositoryDetailPage() {
   return (
     <AppShell title={data?.repository.fullName || 'Repository Details'}>
       {loading ? (
-        <div className="p-8 text-sm text-[#777783] dark:text-[#9898A6]">Loading repository details...</div>
+        <div className="space-y-6 animate-pulse" aria-busy="true" aria-label="Loading repository details">
+          <div className="h-16 rounded-lg bg-[#F8F8FA] dark:bg-[#19191F]" />
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+            {[1, 2, 3, 4].map((i) => (
+              <div key={i} className="h-24 rounded-lg border border-[#E8E8ED] dark:border-[#2B2B34] bg-[#F8F8FA] dark:bg-[#19191F]" />
+            ))}
+          </div>
+          <div className="h-64 rounded-lg border border-[#E8E8ED] dark:border-[#2B2B34] bg-[#F8F8FA] dark:bg-[#19191F]" />
+        </div>
       ) : error || !data ? (
         <div role="alert" className="p-4 rounded-lg border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/30 text-sm text-red-700 dark:text-red-300">
           {error || 'Repository not found.'}
@@ -84,13 +92,13 @@ export function RepositoryDetailPage() {
             <div>
               <Link
                 to="/app/repositories"
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#777783] dark:text-[#9898A6] hover:text-[#17171C] dark:hover:text-white mb-2"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#526075] dark:text-[#98A6B8] hover:text-[#0B1320] dark:hover:text-white mb-2"
               >
-                <ArrowLeft className="h-3.5 w-3.5" />
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Back to Repositories</span>
               </Link>
               <h2 className="font-display text-2xl font-bold">{data.repository.fullName}</h2>
-              <p className="text-sm text-[#555562] dark:text-[#9898A6] mt-1">
+              <p className="text-sm text-[#526075] dark:text-[#98A6B8] mt-1">
                 {data.repository.description || 'Connected repository'}
               </p>
             </div>
@@ -123,23 +131,23 @@ export function RepositoryDetailPage() {
           </div>
 
           {/* Overview Strip */}
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="p-4 rounded-lg border border-[#E8E8ED] dark:border-[#2B2B34] bg-[#F8F8FA] dark:bg-[#19191F]">
-              <div className="text-xs text-[#777783] dark:text-[#9898A6]">Health Score</div>
+              <div className="text-xs text-[#526075] dark:text-[#98A6B8]">Health Score</div>
               <div className="mt-1 font-display text-2xl font-bold tabular-nums">
                 {data.repository.healthScore !== null ? `${data.repository.healthScore}/100` : 'Unscanned'}
               </div>
             </div>
             <div className="p-4 rounded-lg border border-[#E8E8ED] dark:border-[#2B2B34] bg-[#F8F8FA] dark:bg-[#19191F]">
-              <div className="text-xs text-[#777783] dark:text-[#9898A6]">Condition</div>
+              <div className="text-xs text-[#526075] dark:text-[#98A6B8]">Condition</div>
               <div className="mt-2"><StatusLabel status={data.repository.status} /></div>
             </div>
             <div className="p-4 rounded-lg border border-[#E8E8ED] dark:border-[#2B2B34] bg-[#F8F8FA] dark:bg-[#19191F]">
-              <div className="text-xs text-[#777783] dark:text-[#9898A6]">Findings</div>
+              <div className="text-xs text-[#526075] dark:text-[#98A6B8]">Findings</div>
               <div className="mt-1 font-display text-2xl font-bold tabular-nums">{data.findings.length}</div>
             </div>
             <div className="p-4 rounded-lg border border-[#E8E8ED] dark:border-[#2B2B34] bg-[#F8F8FA] dark:bg-[#19191F]">
-              <div className="text-xs text-[#777783] dark:text-[#9898A6]">Open Pull Requests</div>
+              <div className="text-xs text-[#526075] dark:text-[#98A6B8]">Open Pull Requests</div>
               <div className="mt-1 font-display text-2xl font-bold tabular-nums">{data.pullRequests.length}</div>
             </div>
           </div>
@@ -151,14 +159,14 @@ export function RepositoryDetailPage() {
                 Repository Findings
               </div>
               {data.findings.length === 0 ? (
-                <div className="p-8 text-center text-sm text-[#777783] dark:text-[#9898A6]">No findings recorded for this repository yet.</div>
+                <div className="p-8 text-center text-sm text-[#526075] dark:text-[#98A6B8]">No findings recorded for this repository yet.</div>
               ) : (
                 <div className="divide-y divide-[#E8E8ED] dark:divide-[#2B2B34]">
                   {data.findings.map((f) => (
-                    <div key={f.id} className="px-4 py-3 flex items-center justify-between gap-4">
+                    <div key={f.id} className="px-4 py-3 flex items-center justify-between gap-4 hover:bg-[#F8F8FA]/60 dark:hover:bg-[#19191F]/60 transition-colors">
                       <div className="min-w-0">
                         <div className="text-sm font-medium truncate">{f.title}</div>
-                        <div className="text-xs font-mono text-[#777783] dark:text-[#9898A6] mt-0.5 truncate">
+                        <div className="text-xs font-mono text-[#526075] dark:text-[#98A6B8] mt-0.5 truncate">
                           {f.category} · {f.filePath}:{f.lineStart}
                         </div>
                       </div>
@@ -167,7 +175,7 @@ export function RepositoryDetailPage() {
                         <StatusLabel status={f.status} />
                         <Link
                           to={`/app/diagnosis?findingId=${f.id}`}
-                          className="text-xs font-semibold text-[#165B43] dark:text-[#34D399] hover:underline"
+                          className="text-xs font-semibold text-[#165B43] dark:text-[#34D399] hover:underline whitespace-nowrap"
                         >
                           Diagnose
                         </Link>
@@ -181,18 +189,18 @@ export function RepositoryDetailPage() {
             <div className="space-y-6">
               <div className="border border-[#E8E8ED] dark:border-[#2B2B34] rounded-lg overflow-hidden">
                 <div className="px-4 py-3 bg-[#F8F8FA] dark:bg-[#19191F] border-b border-[#E8E8ED] dark:border-[#2B2B34] flex items-center gap-2 font-display text-sm font-semibold">
-                  <GitPullRequest className="h-4 w-4 text-[#165B43] dark:text-[#34D399]" />
+                  <GitPullRequest className="h-4 w-4 text-[#165B43] dark:text-[#34D399]" aria-hidden="true" />
                   <span>Pull Requests</span>
                 </div>
                 <div className="divide-y divide-[#E8E8ED] dark:divide-[#2B2B34]">
                   {data.pullRequests.length === 0 ? (
-                    <div className="p-4 text-xs text-[#777783] dark:text-[#9898A6]">No open pull requests.</div>
+                    <div className="p-4 text-xs text-[#526075] dark:text-[#98A6B8]">No open pull requests.</div>
                   ) : (
                     data.pullRequests.map((pr) => (
                       <div key={pr.number} className="p-3.5 text-xs">
                         <div className="font-semibold">#{pr.number} {pr.title}</div>
-                        <div className="text-[#777783] dark:text-[#9898A6] mt-1 font-mono">
-                          <GitBranch className="inline h-3 w-3 mr-1" />
+                        <div className="text-[#526075] dark:text-[#98A6B8] mt-1 font-mono">
+                          <GitBranch className="inline h-3 w-3 mr-1" aria-hidden="true" />
                           {pr.branch} · @{pr.author}
                         </div>
                       </div>
@@ -203,17 +211,17 @@ export function RepositoryDetailPage() {
 
               <div className="border border-[#E8E8ED] dark:border-[#2B2B34] rounded-lg overflow-hidden">
                 <div className="px-4 py-3 bg-[#F8F8FA] dark:bg-[#19191F] border-b border-[#E8E8ED] dark:border-[#2B2B34] flex items-center gap-2 font-display text-sm font-semibold">
-                  <GitCommit className="h-4 w-4 text-[#165B43] dark:text-[#34D399]" />
+                  <GitCommit className="h-4 w-4 text-[#165B43] dark:text-[#34D399]" aria-hidden="true" />
                   <span>Recent Commits</span>
                 </div>
                 <div className="divide-y divide-[#E8E8ED] dark:divide-[#2B2B34]">
                   {data.commits.length === 0 ? (
-                    <div className="p-4 text-xs text-[#777783] dark:text-[#9898A6]">No commits retrieved.</div>
+                    <div className="p-4 text-xs text-[#526075] dark:text-[#98A6B8]">No commits retrieved.</div>
                   ) : (
                     data.commits.slice(0, 5).map((c) => (
                       <div key={c.sha} className="p-3.5 text-xs">
                         <div className="font-medium truncate">{c.message}</div>
-                        <div className="text-[#777783] dark:text-[#9898A6] mt-0.5 font-mono">{c.sha} · {c.author}</div>
+                        <div className="text-[#526075] dark:text-[#98A6B8] mt-0.5 font-mono">{c.sha} · {c.author}</div>
                       </div>
                     ))
                   )}

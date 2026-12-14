@@ -13,6 +13,7 @@ import {
 import {
   Activity,
   Download,
+  Loader2,
   RefreshCw,
   Search,
   Shield,
@@ -51,7 +52,7 @@ function toMillis(ts: unknown): number {
 }
 
 export function AdminMetricsPage() {
-  const { firebaseUser, isAdmin, signInWithGoogle, session, authError, googleAuthAvailable, googleAuthDomainNotice } = useAuth();
+  const { firebaseUser, isAdmin, signInWithGoogle, session, authError, googleAuthDomainNotice } = useAuth();
   const [users, setUsers] = useState<UserMetricRecord[]>([]);
   const [dailyCounts, setDailyCounts] = useState<Record<string, number>>({});
   const [admins, setAdmins] = useState<AdminDoc[]>([]);
@@ -62,6 +63,7 @@ export function AdminMetricsPage() {
   const [newAdminEmail, setNewAdminEmail] = useState('');
   const [adminActionMsg, setAdminActionMsg] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
   const [syncing, setSyncing] = useState(false);
+  const [verifyingGoogle, setVerifyingGoogle] = useState(false);
 
   const last7Keys = useMemo(() => getLastNDaysKeys(7), []);
 
@@ -291,10 +293,10 @@ export function AdminMetricsPage() {
           <h2 className="font-display text-lg font-bold text-red-700 dark:text-red-300">
             Admin Access Required
           </h2>
-          <p className="text-sm text-[#555562] dark:text-[#9898A6]">
+          <p className="text-sm text-[#526075] dark:text-[#98A6B8]">
             Real-time registration and daily active user metrics are restricted to verified workspace administrators.
           </p>
-          <p className="text-xs font-mono text-[#777783]">
+          <p className="text-xs font-mono text-[#526075] dark:text-[#98A6B8]">
             Signed in as: {session?.user.email || 'Unknown user'}
           </p>
         </div>
@@ -310,7 +312,7 @@ export function AdminMetricsPage() {
           <h2 className="font-display text-lg font-bold">
             Verify Admin Session with Google
           </h2>
-          <p className="text-sm text-[#555562] dark:text-[#9898A6]">
+          <p className="text-sm text-[#526075] dark:text-[#98A6B8]">
             Administrator access requires a verified Google sign-in session to view live user metrics.
           </p>
           {authError ? (
@@ -318,19 +320,27 @@ export function AdminMetricsPage() {
               {authError}
             </div>
           ) : null}
-          {!googleAuthAvailable && googleAuthDomainNotice ? (
-            <div className="p-3 rounded-md border border-[#E8E8ED] dark:border-[#2B2B34] bg-white dark:bg-[#101014] text-xs text-[#555562] dark:text-[#9898A6] text-left">
+          {googleAuthDomainNotice ? (
+            <div className="p-3 rounded-md border border-[#E8E8ED] dark:border-[#2B2B34] bg-white dark:bg-[#101014] text-xs text-[#526075] dark:text-[#98A6B8] text-left">
               {googleAuthDomainNotice}
             </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => signInWithGoogle()}
-              className="glass-btn-primary inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold"
-            >
-              Continue with Google
-            </button>
-          )}
+          ) : null}
+          <button
+            type="button"
+            disabled={verifyingGoogle}
+            onClick={async () => {
+              setVerifyingGoogle(true);
+              try {
+                await signInWithGoogle();
+              } finally {
+                setVerifyingGoogle(false);
+              }
+            }}
+            className="glass-btn-primary inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold disabled:opacity-60 cursor-pointer"
+          >
+            {verifyingGoogle ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
+            <span>{verifyingGoogle ? 'Connecting with Google…' : 'Continue with Google'}</span>
+          </button>
         </div>
       </AppShell>
     );
@@ -341,9 +351,9 @@ export function AdminMetricsPage() {
       <div className="space-y-8">
         {/* Live Stream Toolbar */}
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5 text-xs text-[#555562] dark:text-[#9898A6]">
-            <span className="inline-block h-2 w-2 rounded-full bg-emerald-500" aria-hidden="true" />
-            <span>Live user metrics connected</span>
+          <div className="flex items-center gap-2 text-xs text-[#526075] dark:text-[#98A6B8]">
+            <Activity className="h-3.5 w-3.5 text-[#165B43] dark:text-[#34D399]" aria-hidden="true" />
+            <span>Real-time user metrics</span>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -388,41 +398,41 @@ export function AdminMetricsPage() {
         {/* Primary KPI Row */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="p-5 rounded-lg border border-[#E8E8ED] dark:border-[#2B2B34] bg-[#F8F8FA] dark:bg-[#19191F]">
-            <div className="text-xs font-medium text-[#777783] dark:text-[#9898A6]">Total Registrations</div>
+            <div className="text-xs font-medium text-[#526075] dark:text-[#98A6B8]">Total Registrations</div>
             <div className="mt-2 font-display text-3xl font-bold tabular-nums">
               {loadingStream ? '—' : summary.totalRegistrations}
             </div>
-            <div className="mt-1 text-xs text-[#777783] dark:text-[#9898A6] tabular-nums">
+            <div className="mt-1 text-xs text-[#526075] dark:text-[#98A6B8] tabular-nums">
               +{summary.newRegistrationsToday} today · +{summary.newRegistrations7d} in 7d
             </div>
           </div>
 
           <div className="p-5 rounded-lg border border-[#E8E8ED] dark:border-[#2B2B34] bg-[#F8F8FA] dark:bg-[#19191F]">
-            <div className="text-xs font-medium text-[#777783] dark:text-[#9898A6]">Daily Active Users (Today)</div>
+            <div className="text-xs font-medium text-[#526075] dark:text-[#98A6B8]">Daily Active Users (Today)</div>
             <div className="mt-2 font-display text-3xl font-bold tabular-nums text-[#165B43] dark:text-[#34D399]">
               {loadingStream ? '—' : summary.dailyActiveToday}
             </div>
-            <div className="mt-1 text-xs text-[#777783] dark:text-[#9898A6] tabular-nums">
+            <div className="mt-1 text-xs text-[#526075] dark:text-[#98A6B8] tabular-nums">
               {summary.activeLast15Min} active in last 15 min
             </div>
           </div>
 
           <div className="p-5 rounded-lg border border-[#E8E8ED] dark:border-[#2B2B34] bg-[#F8F8FA] dark:bg-[#19191F]">
-            <div className="text-xs font-medium text-[#777783] dark:text-[#9898A6]">Weekly Active Users (7d)</div>
+            <div className="text-xs font-medium text-[#526075] dark:text-[#98A6B8]">Weekly Active Users (7d)</div>
             <div className="mt-2 font-display text-3xl font-bold tabular-nums">
               {loadingStream ? '—' : summary.weeklyActiveUsers}
             </div>
-            <div className="mt-1 text-xs text-[#777783] dark:text-[#9898A6] tabular-nums">
+            <div className="mt-1 text-xs text-[#526075] dark:text-[#98A6B8] tabular-nums">
               {summary.monthlyActiveUsers} monthly active (30d)
             </div>
           </div>
 
           <div className="p-5 rounded-lg border border-[#E8E8ED] dark:border-[#2B2B34] bg-[#F8F8FA] dark:bg-[#19191F]">
-            <div className="text-xs font-medium text-[#777783] dark:text-[#9898A6]">Auth Breakdown</div>
+            <div className="text-xs font-medium text-[#526075] dark:text-[#98A6B8]">Auth Breakdown</div>
             <div className="mt-2 font-display text-3xl font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
               {loadingStream ? '—' : summary.providerBreakdown.google}
             </div>
-            <div className="mt-1 text-xs text-[#777783] dark:text-[#9898A6] tabular-nums">
+            <div className="mt-1 text-xs text-[#526075] dark:text-[#98A6B8] tabular-nums">
               Google · {summary.providerBreakdown.email} Email
             </div>
           </div>
@@ -437,7 +447,7 @@ export function AdminMetricsPage() {
                   <Activity className="h-4 w-4 text-[#165B43] dark:text-[#34D399]" aria-hidden="true" />
                   <h2 className="font-display text-sm font-semibold">Daily Active Users (7-Day UTC Trend)</h2>
                 </div>
-                <p className="mt-1 text-xs text-[#777783] dark:text-[#9898A6]">
+                <p className="mt-1 text-xs text-[#526075] dark:text-[#98A6B8]">
                   Updated in real time across active user sessions
                 </p>
               </div>
@@ -450,17 +460,17 @@ export function AdminMetricsPage() {
                   : Math.max(16, Math.round((pt.activeCount / maxTrendCount) * 112));
                 return (
                   <div key={pt.dateKey} className="h-full flex flex-col items-center justify-end gap-1.5">
-                    <span className="font-mono text-[11px] tabular-nums text-[#555562] dark:text-[#9898A6]">
+                    <span className="font-mono text-[11px] tabular-nums text-[#526075] dark:text-[#98A6B8]">
                       {pt.activeCount}
                     </span>
                     <div
                       className={`w-full max-w-[36px] rounded-t transition-all ${
-                        pt.activeCount > 0 ? 'bg-[#1E7A5A]' : 'bg-[#E8E8ED] dark:bg-[#2B2B34]'
+                        pt.activeCount > 0 ? 'bg-[#1E7A5A] hover:bg-[#165B43]' : 'bg-[#E8E8ED] dark:bg-[#2B2B34]'
                       }`}
                       style={{ height: `${heightPx}px` }}
                       title={`${pt.dateKey}: ${pt.activeCount} DAU, ${pt.newRegistrations} new`}
                     />
-                    <span className="font-mono text-[10px] text-[#777783] pb-1.5">{pt.label}</span>
+                    <span className="font-mono text-[10px] text-[#526075] dark:text-[#98A6B8] pb-1.5">{pt.label}</span>
                   </div>
                 );
               })}
@@ -476,7 +486,7 @@ export function AdminMetricsPage() {
 
             <div className="text-xs p-2.5 rounded border border-[#E8E8ED] dark:border-[#2B2B34] bg-[#F8F8FA] dark:bg-[#19191F]">
               <div className="font-semibold truncate">{PRIMARY_ADMIN_EMAIL}</div>
-              <div className="text-[#777783] mt-0.5">Primary owner (rule-enforced)</div>
+              <div className="text-[#526075] dark:text-[#98A6B8] mt-0.5">Primary owner (rule-enforced)</div>
             </div>
 
             <div className="divide-y divide-[#E8E8ED] dark:divide-[#2B2B34] max-h-36 overflow-y-auto">
@@ -484,14 +494,14 @@ export function AdminMetricsPage() {
                 <div key={adm.uid} className="py-2 flex items-center justify-between gap-2 text-xs">
                   <div className="min-w-0">
                     <div className="font-medium truncate">{adm.email}</div>
-                    <div className="font-mono text-[11px] text-[#777783] truncate">{adm.uid}</div>
+                    <div className="font-mono text-[11px] text-[#526075] dark:text-[#98A6B8] truncate">{adm.uid}</div>
                   </div>
                   {adm.uid !== firebaseUser.uid ? (
                     <button
                       type="button"
                       onClick={() => handleRemoveAdmin(adm.uid)}
                       aria-label={`Revoke admin access for ${adm.email}`}
-                      className="p-1 rounded text-[#777783] hover:text-red-600"
+                      className="min-w-[36px] min-h-[36px] p-2 inline-flex items-center justify-center rounded-md text-[#526075] dark:text-[#98A6B8] hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -501,7 +511,7 @@ export function AdminMetricsPage() {
             </div>
 
             <form onSubmit={handleAddAdmin} className="space-y-2 pt-2 border-t border-[#E8E8ED] dark:border-[#2B2B34]">
-              <label htmlFor="admin-uid-input" className="block text-[11px] font-semibold text-[#777783]">
+              <label htmlFor="admin-uid-input" className="block text-[11px] font-semibold text-[#526075] dark:text-[#98A6B8]">
                 Grant Additional Admin
               </label>
               <input
@@ -510,7 +520,7 @@ export function AdminMetricsPage() {
                 value={newAdminUid}
                 onChange={(e) => setNewAdminUid(e.target.value)}
                 placeholder="Firebase Auth UID"
-                className="w-full px-2.5 py-1.5 rounded border border-[#E8E8ED] dark:border-[#2B2B34] bg-white dark:bg-[#101014] text-xs font-mono"
+                className="w-full px-2.5 py-1.5 rounded border border-[#E8E8ED] dark:border-[#2B2B34] bg-white dark:bg-[#101014] text-xs font-mono focus:outline-none focus:border-[#1E7A5A]"
               />
               <input
                 id="admin-email-input"
@@ -518,7 +528,7 @@ export function AdminMetricsPage() {
                 value={newAdminEmail}
                 onChange={(e) => setNewAdminEmail(e.target.value)}
                 placeholder="admin@company.com"
-                className="w-full px-2.5 py-1.5 rounded border border-[#E8E8ED] dark:border-[#2B2B34] bg-white dark:bg-[#101014] text-xs"
+                className="w-full px-2.5 py-1.5 rounded border border-[#E8E8ED] dark:border-[#2B2B34] bg-white dark:bg-[#101014] text-xs focus:outline-none focus:border-[#1E7A5A]"
               />
               <button
                 type="submit"
@@ -541,7 +551,7 @@ export function AdminMetricsPage() {
               </h2>
             </div>
             <div className="relative w-full sm:w-64">
-              <Search className="h-3.5 w-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[#777783]" aria-hidden="true" />
+              <Search className="h-3.5 w-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[#526075] dark:text-[#98A6B8]" aria-hidden="true" />
               <label htmlFor="admin-user-search" className="sr-only">Filter users</label>
               <input
                 id="admin-user-search"
@@ -549,14 +559,14 @@ export function AdminMetricsPage() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Filter by email, name, UID..."
-                className="w-full pl-8 pr-3 py-1.5 rounded border border-[#E8E8ED] dark:border-[#2B2B34] bg-white dark:bg-[#101014] text-xs"
+                className="w-full pl-8 pr-3 py-1.5 rounded border border-[#E8E8ED] dark:border-[#2B2B34] bg-white dark:bg-[#101014] text-xs focus:outline-none focus:border-[#1E7A5A]"
               />
             </div>
           </div>
 
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-[#E8E8ED] dark:border-[#2B2B34] text-[#777783] dark:text-[#9898A6]">
+              <thead className="border-b border-[#E8E8ED] dark:border-[#2B2B34] text-[#526075] dark:text-[#98A6B8]">
                 <tr>
                   <th className="py-2.5 px-5 font-semibold">User</th>
                   <th className="py-2.5 px-4 font-semibold">UID</th>
@@ -568,30 +578,32 @@ export function AdminMetricsPage() {
               </thead>
               <tbody className="divide-y divide-[#E8E8ED] dark:divide-[#2B2B34]">
                 {loadingStream ? (
-                  <tr>
-                    <td colSpan={6} className="py-8 px-5 text-center text-[#777783]">
-                      Loading active users...
-                    </td>
-                  </tr>
+                  [0, 1, 2].map((i) => (
+                    <tr key={i} className="animate-pulse">
+                      <td colSpan={6} className="py-3.5 px-5">
+                        <div className="h-4 w-full rounded bg-[#E8E8ED] dark:bg-[#2B2B34]" />
+                      </td>
+                    </tr>
+                  ))
                 ) : filteredUsers.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-8 px-5 text-center text-[#777783]">
+                    <td colSpan={6} className="py-8 px-5 text-center text-[#526075] dark:text-[#98A6B8]">
                       No matching user records found yet.
                     </td>
                   </tr>
                 ) : (
                   filteredUsers.map((u) => (
-                    <tr key={u.uid} className="hover:bg-[#F8F8FA]/60 dark:hover:bg-[#19191F]/60">
+                    <tr key={u.uid} className="hover:bg-[#F8F8FA]/60 dark:hover:bg-[#19191F]/60 transition-colors">
                       <td className="py-3 px-5">
                         <div className="font-semibold text-[#17171C] dark:text-[#F4F4F6]">{u.displayName}</div>
-                        <div className="text-[#777783]">{u.email}</div>
+                        <div className="text-[#526075] dark:text-[#98A6B8]">{u.email}</div>
                       </td>
-                      <td className="py-3 px-4 font-mono text-[11px] text-[#777783]">{u.uid}</td>
+                      <td className="py-3 px-4 font-mono text-[11px] text-[#526075] dark:text-[#98A6B8]">{u.uid}</td>
                       <td className="py-3 px-4 capitalize">{u.provider}</td>
-                      <td className="py-3 px-4 font-mono tabular-nums text-[#555562] dark:text-[#9898A6]">
+                      <td className="py-3 px-4 font-mono tabular-nums text-[#526075] dark:text-[#98A6B8]">
                         {u.registeredAtMs ? new Date(u.registeredAtMs).toLocaleString() : '—'}
                       </td>
-                      <td className="py-3 px-4 font-mono tabular-nums text-[#555562] dark:text-[#9898A6]">
+                      <td className="py-3 px-4 font-mono tabular-nums text-[#526075] dark:text-[#98A6B8]">
                         {u.lastActiveAtMs ? new Date(u.lastActiveAtMs).toLocaleString() : '—'}
                       </td>
                       <td className="py-3 px-5 font-mono tabular-nums">{u.lastActiveDate || '—'}</td>

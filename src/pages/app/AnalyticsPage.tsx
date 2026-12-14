@@ -42,7 +42,14 @@ export function AnalyticsPage() {
           {error}
         </div>
       ) : loading || !data ? (
-        <div className="p-8 text-sm text-[#777783] dark:text-[#9898A6]">Loading workspace analytics...</div>
+        <div className="space-y-6 animate-pulse" aria-busy="true" aria-label="Loading analytics">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {[1, 2, 3].map((i) => (
+              <div key={i} className="h-48 rounded-lg border border-[#E8E8ED] dark:border-[#2B2B34] bg-[#F8F8FA] dark:bg-[#19191F]" />
+            ))}
+          </div>
+          <div className="h-56 rounded-lg border border-[#E8E8ED] dark:border-[#2B2B34] bg-[#F8F8FA] dark:bg-[#19191F]" />
+        </div>
       ) : (
         <div className="space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -90,13 +97,13 @@ export function AnalyticsPage() {
               <h2 className="font-display text-sm font-semibold mb-4">Remediation Progress</h2>
               <div className="space-y-4">
                 <div>
-                  <div className="text-xs text-[#777783] dark:text-[#9898A6]">Verified Resolved</div>
+                  <div className="text-xs text-[#526075] dark:text-[#98A6B8]">Verified Resolved</div>
                   <div className="font-display text-3xl font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
                     {data.resolution.resolved}
                   </div>
                 </div>
                 <div>
-                  <div className="text-xs text-[#777783] dark:text-[#9898A6]">Unresolved Active Findings</div>
+                  <div className="text-xs text-[#526075] dark:text-[#98A6B8]">Unresolved Active Findings</div>
                   <div className="font-display text-3xl font-bold tabular-nums">
                     {data.resolution.unresolved}
                   </div>
@@ -114,7 +121,7 @@ export function AnalyticsPage() {
                 <div key={repo.id} className="px-5 py-3 flex items-center justify-between gap-4">
                   <div>
                     <div className="text-sm font-semibold">{repo.fullName}</div>
-                    <div className="text-xs text-[#777783] dark:text-[#9898A6]">{repo.language}</div>
+                    <div className="text-xs text-[#526075] dark:text-[#98A6B8]">{repo.language}</div>
                   </div>
                   <div className="flex items-center gap-4 w-48">
                     <div className="flex-1 h-2 rounded bg-[#E8E8ED] dark:bg-[#2B2B34] overflow-hidden">

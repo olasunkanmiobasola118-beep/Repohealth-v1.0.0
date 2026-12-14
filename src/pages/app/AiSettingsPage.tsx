@@ -185,15 +185,16 @@ export function AiSettingsPage() {
                 <div key={wf.title} className="p-4 rounded-md border border-[#E8E8ED] dark:border-[#2B2B34] bg-white dark:bg-[#101014] space-y-3">
                   <div className="text-xs font-semibold">{wf.title}</div>
                   <div>
-                    <label className="block text-[11px] text-[#777783] mb-1">Provider</label>
+                    <label htmlFor={`wf-${wf.pKey}`} className="block text-[11px] text-[#526075] dark:text-[#98A6B8] mb-1">Provider</label>
                     <select
+                      id={`wf-${wf.pKey}`}
                       value={prefs[wf.pKey]}
                       onChange={(e) => {
                         const nextProvider = e.target.value;
                         const firstModel = catalog.find((c) => c.providerKey === nextProvider)?.modelId || prefs[wf.mKey];
                         setPrefs({ ...prefs, [wf.pKey]: nextProvider, [wf.mKey]: firstModel });
                       }}
-                      className="w-full px-2.5 py-1.5 rounded border border-[#E8E8ED] dark:border-[#2B2B34] bg-white dark:bg-[#19191F] text-xs"
+                      className="w-full px-2.5 py-1.5 rounded border border-[#E8E8ED] dark:border-[#2B2B34] bg-white dark:bg-[#19191F] text-xs focus:outline-none focus:border-[#1E7A5A]"
                     >
                       {providers.map((p) => (
                         <option key={p.providerKey} value={p.providerKey}>{p.displayName}</option>
@@ -201,13 +202,14 @@ export function AiSettingsPage() {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[11px] text-[#777783] mb-1">Model ID</label>
+                    <label htmlFor={`wf-${wf.mKey}`} className="block text-[11px] text-[#526075] dark:text-[#98A6B8] mb-1">Model ID</label>
                     <input
+                      id={`wf-${wf.mKey}`}
                       type="text"
                       list={`catalog-models-${wf.pKey}`}
                       value={prefs[wf.mKey]}
                       onChange={(e) => setPrefs({ ...prefs, [wf.mKey]: e.target.value })}
-                      className="w-full px-2.5 py-1.5 rounded border border-[#E8E8ED] dark:border-[#2B2B34] bg-white dark:bg-[#19191F] text-xs font-mono"
+                      className="w-full px-2.5 py-1.5 rounded border border-[#E8E8ED] dark:border-[#2B2B34] bg-white dark:bg-[#19191F] text-xs font-mono focus:outline-none focus:border-[#1E7A5A]"
                     />
                     <datalist id={`catalog-models-${wf.pKey}`}>
                       {catalog
@@ -221,12 +223,12 @@ export function AiSettingsPage() {
               ))}
             </div>
 
-            <label className="flex items-start gap-2.5 text-xs text-[#555562] dark:text-[#9898A6] cursor-pointer">
+            <label className="flex items-start gap-2.5 text-xs text-[#526075] dark:text-[#98A6B8] cursor-pointer">
               <input
                 type="checkbox"
                 checked={prefs.sendPrivateCodeConsent}
                 onChange={(e) => setPrefs({ ...prefs, sendPrivateCodeConsent: e.target.checked })}
-                className="mt-0.5"
+                className="mt-0.5 accent-[#165B43]"
               />
               <span>
                 Allow transmitting redacted code excerpts from private repositories to the selected server-side AI provider when explicitly requesting Diagnosis, Fix Generation, or Assistant answers.
@@ -255,7 +257,7 @@ export function AiSettingsPage() {
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <h3 className="font-display text-sm font-semibold">{p.displayName}</h3>
-                      <div className="text-xs text-[#777783] mt-0.5">{p.lastTestMessage || 'Not tested yet'}</div>
+                      <div className="text-xs text-[#526075] dark:text-[#98A6B8] mt-0.5">{p.lastTestMessage || 'Not tested yet'}</div>
                     </div>
                     <span
                       className={`inline-flex items-center gap-1 text-xs font-medium ${
@@ -263,7 +265,7 @@ export function AiSettingsPage() {
                           ? 'text-emerald-700 dark:text-emerald-400'
                           : p.lastTestStatus === 'error'
                             ? 'text-red-600 dark:text-red-400'
-                            : 'text-[#777783]'
+                            : 'text-[#526075] dark:text-[#98A6B8]'
                       }`}
                     >
                       {p.lastTestStatus === 'ok' ? <CheckCircle2 className="h-3.5 w-3.5" /> : <ShieldAlert className="h-3.5 w-3.5" />}
@@ -273,18 +275,27 @@ export function AiSettingsPage() {
 
                   <div className="space-y-3 text-xs">
                     <div>
-                      <label className="block text-[#777783] mb-1">Default Model ID</label>
+                      <label htmlFor={`provider-model-${p.providerKey}`} className="block text-[#526075] dark:text-[#98A6B8] mb-1">Default Model ID</label>
                       <input
+                        id={`provider-model-${p.providerKey}`}
                         type="text"
                         list={`provider-models-${p.providerKey}`}
                         value={draft.defaultModel}
-                        onChange={(e) =>
-                          setKeyDrafts((prev) => ({
-                            ...prev,
-                            [p.providerKey]: { ...draft, defaultModel: e.target.value },
-                          }))
-                        }
-                        className="w-full px-3 py-1.5 rounded border border-[#E8E8ED] dark:border-[#2B2B34] bg-white dark:bg-[#19191F] font-mono"
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setKeyDrafts((prev) => {
+                            const current = prev[p.providerKey] || {
+                              apiKey: '',
+                              baseUrl: p.baseUrl,
+                              defaultModel: p.defaultModel,
+                            };
+                            return {
+                              ...prev,
+                              [p.providerKey]: { ...current, defaultModel: val },
+                            };
+                          });
+                        }}
+                        className="w-full px-3 py-1.5 rounded border border-[#E8E8ED] dark:border-[#2B2B34] bg-white dark:bg-[#19191F] font-mono focus:outline-none focus:border-[#1E7A5A]"
                       />
                       <datalist id={`provider-models-${p.providerKey}`}>
                         {catalog
@@ -298,40 +309,58 @@ export function AiSettingsPage() {
                     {!isPlatformGemini ? (
                       <>
                         <div>
-                          <label className="block text-[#777783] mb-1">API Base URL</label>
+                          <label htmlFor={`provider-url-${p.providerKey}`} className="block text-[#526075] dark:text-[#98A6B8] mb-1">API Base URL</label>
                           <input
+                            id={`provider-url-${p.providerKey}`}
                             type="url"
                             value={draft.baseUrl}
                             placeholder={p.providerKey === 'gemma' ? 'https://your-vllm-or-ollama-host/v1' : 'https://api.deepseek.com/v1'}
-                            onChange={(e) =>
-                              setKeyDrafts((prev) => ({
-                                ...prev,
-                                [p.providerKey]: { ...draft, baseUrl: e.target.value },
-                              }))
-                            }
-                            className="w-full px-3 py-1.5 rounded border border-[#E8E8ED] dark:border-[#2B2B34] bg-white dark:bg-[#19191F] font-mono"
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setKeyDrafts((prev) => {
+                                const current = prev[p.providerKey] || {
+                                  apiKey: '',
+                                  baseUrl: p.baseUrl,
+                                  defaultModel: p.defaultModel,
+                                };
+                                return {
+                                  ...prev,
+                                  [p.providerKey]: { ...current, baseUrl: val },
+                                };
+                              });
+                            }}
+                            className="w-full px-3 py-1.5 rounded border border-[#E8E8ED] dark:border-[#2B2B34] bg-white dark:bg-[#19191F] font-mono focus:outline-none focus:border-[#1E7A5A]"
                           />
                         </div>
                         <div>
-                          <label className="block text-[#777783] mb-1">
+                          <label htmlFor={`provider-key-${p.providerKey}`} className="block text-[#526075] dark:text-[#98A6B8] mb-1">
                             API Credential {p.hasApiKey ? '(Saved)' : '(Not set)'}
                           </label>
                           <input
+                            id={`provider-key-${p.providerKey}`}
                             type="password"
                             value={draft.apiKey}
                             placeholder={p.hasApiKey ? '•••••••••••••••• (enter new key to rotate)' : 'Paste provider API key'}
-                            onChange={(e) =>
-                              setKeyDrafts((prev) => ({
-                                ...prev,
-                                [p.providerKey]: { ...draft, apiKey: e.target.value },
-                              }))
-                            }
-                            className="w-full px-3 py-1.5 rounded border border-[#E8E8ED] dark:border-[#2B2B34] bg-white dark:bg-[#19191F] font-mono"
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setKeyDrafts((prev) => {
+                                const current = prev[p.providerKey] || {
+                                  apiKey: '',
+                                  baseUrl: p.baseUrl,
+                                  defaultModel: p.defaultModel,
+                                };
+                                return {
+                                  ...prev,
+                                  [p.providerKey]: { ...current, apiKey: val },
+                                };
+                              });
+                            }}
+                            className="w-full px-3 py-1.5 rounded border border-[#E8E8ED] dark:border-[#2B2B34] bg-white dark:bg-[#19191F] font-mono focus:outline-none focus:border-[#1E7A5A]"
                           />
                         </div>
                       </>
                     ) : (
-                      <div className="p-2.5 rounded bg-[#F8F8FA] dark:bg-[#19191F] text-[#777783]">
+                      <div className="p-2.5 rounded bg-[#F8F8FA] dark:bg-[#19191F] text-[#526075] dark:text-[#98A6B8]">
                         Managed automatically by the platform.
                       </div>
                     )}
@@ -342,7 +371,7 @@ export function AiSettingsPage() {
                       type="button"
                       disabled={saving}
                       onClick={() => handleSaveProvider(p.providerKey)}
-                      className="glass-btn-primary px-3.5 py-1.5 rounded-lg text-xs font-semibold"
+                      className="glass-btn-primary px-3.5 py-1.5 rounded-lg text-xs font-semibold disabled:opacity-50"
                     >
                       Save Config
                     </button>
@@ -350,7 +379,7 @@ export function AiSettingsPage() {
                       type="button"
                       disabled={testingKey === p.providerKey}
                       onClick={() => handleTest(p.providerKey)}
-                      className="glass-btn-secondary inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold"
+                      className="glass-btn-secondary inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold disabled:opacity-50"
                     >
                       <Plug className="h-3.5 w-3.5" />
                       <span>{testingKey === p.providerKey ? 'Testing...' : 'Test Connection'}</span>
@@ -369,7 +398,7 @@ export function AiSettingsPage() {
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-[#E8E8ED] dark:border-[#2B2B34] text-[#777783]">
+              <thead className="border-b border-[#E8E8ED] dark:border-[#2B2B34] text-[#526075] dark:text-[#98A6B8]">
                 <tr>
                   <th className="py-2.5 px-4 font-semibold">Model</th>
                   <th className="py-2.5 px-4 font-semibold">API Identifier</th>
@@ -379,11 +408,11 @@ export function AiSettingsPage() {
               </thead>
               <tbody className="divide-y divide-[#E8E8ED] dark:divide-[#2B2B34]">
                 {catalog.map((c) => (
-                  <tr key={c.modelId}>
+                  <tr key={c.modelId} className="hover:bg-[#F8F8FA]/60 dark:hover:bg-[#19191F]/60 transition-colors">
                     <td className="py-2.5 px-4 font-semibold">{c.label}</td>
                     <td className="py-2.5 px-4 font-mono">{c.modelId}</td>
                     <td className="py-2.5 px-4 capitalize">{c.providerKey}</td>
-                    <td className="py-2.5 px-4 text-[#555562] dark:text-[#9898A6]">{c.notes}</td>
+                    <td className="py-2.5 px-4 text-[#526075] dark:text-[#98A6B8]">{c.notes}</td>
                   </tr>
                 ))}
               </tbody>

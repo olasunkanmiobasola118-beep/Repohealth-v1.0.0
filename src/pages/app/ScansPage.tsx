@@ -103,29 +103,29 @@ export function ScansPage() {
           <div className="p-5 rounded-lg border border-[#1E7A5A] bg-[#F8F8FA] dark:bg-[#19191F]">
             <div className="flex items-center justify-between mb-3">
               <h2 className="font-display text-sm font-semibold">Scan Comparison</h2>
-              <button type="button" onClick={() => setCompareIds([])} className="text-xs text-[#777783] dark:text-[#9898A6] hover:underline">
+              <button type="button" onClick={() => setCompareIds([])} className="text-xs text-[#526075] dark:text-[#98A6B8] hover:underline">
                 Clear comparison
               </button>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
               <div>
-                <div className="text-[#777783] dark:text-[#9898A6]">Baseline Scan</div>
+                <div className="text-[#526075] dark:text-[#98A6B8]">Baseline Scan</div>
                 <div className="font-semibold mt-0.5">{compared[0].repositoryName} ({compared[0].branch})</div>
                 <div className="font-mono mt-1 tabular-nums">Score: {compared[0].healthScore ?? '—'} · Findings: {compared[0].findingsCount}</div>
               </div>
               <div>
-                <div className="text-[#777783] dark:text-[#9898A6]">Target Scan</div>
+                <div className="text-[#526075] dark:text-[#98A6B8]">Target Scan</div>
                 <div className="font-semibold mt-0.5">{compared[1].repositoryName} ({compared[1].branch})</div>
                 <div className="font-mono mt-1 tabular-nums">Score: {compared[1].healthScore ?? '—'} · Findings: {compared[1].findingsCount}</div>
               </div>
               <div>
-                <div className="text-[#777783] dark:text-[#9898A6]">Delta</div>
+                <div className="text-[#526075] dark:text-[#98A6B8]">Delta</div>
                 <div className="font-mono text-base font-bold mt-1 tabular-nums">
                   {compared[1].healthScore !== null && compared[0].healthScore !== null
                     ? `${compared[1].healthScore - compared[0].healthScore >= 0 ? '+' : ''}${compared[1].healthScore - compared[0].healthScore} pts`
                     : 'N/A'}
                 </div>
-                <div className="font-mono text-[#777783] dark:text-[#9898A6] tabular-nums">
+                <div className="font-mono text-[#526075] dark:text-[#98A6B8] tabular-nums">
                   Findings delta: {compared[1].findingsCount - compared[0].findingsCount}
                 </div>
               </div>
@@ -135,13 +135,17 @@ export function ScansPage() {
 
         <div className="border border-[#E8E8ED] dark:border-[#2B2B34] rounded-lg overflow-hidden">
           {loading ? (
-            <div className="p-8 text-center text-sm text-[#777783] dark:text-[#9898A6]">Loading scan history...</div>
+            <div className="p-4 space-y-3 animate-pulse" aria-busy="true" aria-label="Loading scan history">
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="h-12 rounded-md bg-[#F8F8FA] dark:bg-[#19191F]" />
+              ))}
+            </div>
           ) : scans.length === 0 ? (
-            <div className="p-10 text-center text-sm text-[#777783] dark:text-[#9898A6]">No scans executed yet.</div>
+            <div className="p-10 text-center text-sm text-[#526075] dark:text-[#98A6B8]">No scans executed yet.</div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
-                <thead className="bg-[#F8F8FA] dark:bg-[#19191F] border-b border-[#E8E8ED] dark:border-[#2B2B34] text-xs text-[#777783] dark:text-[#9898A6]">
+                <thead className="bg-[#F8F8FA] dark:bg-[#19191F] border-b border-[#E8E8ED] dark:border-[#2B2B34] text-xs text-[#526075] dark:text-[#98A6B8]">
                   <tr>
                     <th className="py-3 px-4 font-semibold">Compare</th>
                     <th className="py-3 px-4 font-semibold">Repository</th>
@@ -155,13 +159,14 @@ export function ScansPage() {
                 </thead>
                 <tbody className="divide-y divide-[#E8E8ED] dark:divide-[#2B2B34]">
                   {scans.map((s) => (
-                    <tr key={s.id} className="hover:bg-[#F8F8FA]/60 dark:hover:bg-[#19191F]/60">
+                    <tr key={s.id} className="hover:bg-[#F8F8FA]/60 dark:hover:bg-[#19191F]/60 transition-colors">
                       <td className="py-3 px-4">
                         <input
                           type="checkbox"
                           aria-label={`Compare scan ${s.id}`}
                           checked={compareIds.includes(s.id)}
                           onChange={() => toggleCompare(s.id)}
+                          className="h-4 w-4 rounded border-[#E8E8ED] accent-[#165B43]"
                         />
                       </td>
                       <td className="py-3 px-4">
@@ -171,7 +176,7 @@ export function ScansPage() {
                         >
                           {s.repositoryName}
                         </Link>
-                        <div className="text-xs text-[#777783] dark:text-[#9898A6] font-mono tabular-nums">
+                        <div className="text-xs text-[#526075] dark:text-[#98A6B8] font-mono tabular-nums">
                           {new Date(s.createdAt).toLocaleString()}
                         </div>
                       </td>
@@ -197,7 +202,7 @@ export function ScansPage() {
                       </td>
                       <td className="py-3 px-4 text-right font-mono tabular-nums">{s.filesAnalyzed}</td>
                       <td className="py-3 px-4 text-right font-mono tabular-nums">{s.findingsCount}</td>
-                      <td className="py-3 px-4 text-right font-mono font-semibold tabular-nums">
+                      <td className="py-3 px-4 text-right font-mono font-semibold tabular-nums whitespace-nowrap">
                         {s.healthScore !== null ? `${s.healthScore}/100` : '—'}
                       </td>
                       <td className="py-3 px-4 text-right">
@@ -205,9 +210,9 @@ export function ScansPage() {
                           type="button"
                           disabled={rescanningId === s.id || s.status === 'queued' || s.status === 'running'}
                           onClick={() => handleRescan(s)}
-                          className="inline-flex items-center gap-1 text-xs font-semibold text-[#165B43] dark:text-[#34D399] hover:underline disabled:opacity-50"
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-[#165B43] dark:text-[#34D399] hover:underline disabled:opacity-50 whitespace-nowrap"
                         >
-                          <RefreshCw className="h-3 w-3" />
+                          <RefreshCw className="h-3 w-3" aria-hidden="true" />
                           <span>Rescan</span>
                         </button>
                       </td>

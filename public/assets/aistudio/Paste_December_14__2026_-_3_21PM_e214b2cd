@@ -1,0 +1,2187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RepoHealth — Engineering Intelligence & Automated Remediation</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Inter"', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+            display: ['"Plus Jakarta Sans"', '"Inter"', 'sans-serif'],
+            serif: ['"Instrument Serif"', 'Georgia', 'serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            ink: {
+              DEFAULT: '#09090B',
+              secondary: '#52525B',
+              muted: '#71717A',
+            },
+            surface: {
+              DEFAULT: '#FFFFFF',
+              sidebar: '#FAFAFA',
+              hover: '#F4F4F5',
+              border: '#E4E4E7',
+              borderStrong: '#D4D4D8',
+            },
+            pine: {
+              DEFAULT: '#1B4332',
+              hover: '#143326',
+              tint: '#ECFDF5',
+              border: '#A7F3D0',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      font-size: 13.5px;
+      line-height: 1.45;
+      color: #09090B;
+      background-color: #FFFFFF;
+      font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    .font-display {
+      font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+      letter-spacing: -0.025em;
+    }
+
+    .font-editorial {
+      font-family: 'Instrument Serif', Georgia, serif;
+      font-style: italic;
+      font-weight: 400;
+      letter-spacing: -0.01em;
+    }
+
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Hairline scrollbars */
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #E4E4E7; border-radius: 99px; }
+    ::-webkit-scrollbar-thumb:hover { background: #A1A1AA; }
+
+    /* Smooth sidebar collapse */
+    #sidebar {
+      transition: width 0.18s cubic-bezier(0.22, 1, 0.36, 1), transform 0.2s ease;
+    }
+    .sidebar-collapsed .nav-label,
+    .sidebar-collapsed .brand-wordmark,
+    .sidebar-collapsed .workspace-details,
+    .sidebar-collapsed .footer-credit,
+    .sidebar-collapsed .nav-badge-full {
+      display: none;
+    }
+    .sidebar-collapsed .nav-item-btn {
+      justify-content: center;
+      padding-left: 0;
+      padding-right: 0;
+    }
+    .sidebar-collapsed .brand-row {
+      justify-content: center;
+      padding-left: 0;
+      padding-right: 0;
+    }
+
+    /* Slide-over drawer */
+    .drawer-backdrop { transition: opacity 0.16s ease; }
+    .drawer-panel { transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1); }
+  </style>
+</head>
+<body class="h-screen overflow-hidden flex bg-white text-[#09090B]">
+
+  <!-- Mobile Sidebar Backdrop -->
+  <div id="mobileOverlay" onclick="toggleMobileSidebar()" class="fixed inset-0 bg-[#09090B]/20 z-30 hidden lg:hidden"></div>
+
+  <!-- COMPACT 6-DOMAIN SIDEBAR (224px expanded / 56px collapsed) -->
+  <aside id="sidebar" class="fixed lg:static inset-y-0 left-0 z-40 w-[224px] shrink-0 bg-[#FAFAFA] border-r border-[#E4E4E7] flex flex-col justify-between -translate-x-full lg:translate-x-0">
+    
+    <!-- Top Brand Header + Collapse Control -->
+    <div>
+      <div class="brand-row h-12 px-3.5 border-b border-[#E4E4E7] flex items-center justify-between">
+        <button onclick="selectDomainAndTab('overview', 'dashboard')" class="flex items-center gap-2 text-left focus:outline-none cursor-pointer">
+          <svg class="w-5 h-5 shrink-0" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M14 2.5L24.2 8.4V19.6L14 25.5L3.8 19.6V8.4L14 2.5Z" stroke="#09090B" stroke-width="1.8" stroke-linejoin="round"/>
+            <path d="M11.2 11.2L8.4 14L11.2 16.8" stroke="#1B4332" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M16.8 11.2L19.6 14L16.8 16.8" stroke="#1B4332" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span class="brand-wordmark font-display text-[15.5px] tracking-[-0.03em] leading-none">
+            <span class="font-bold text-[#09090B]">Repo</span><span class="font-medium text-[#1B4332]">Health</span>
+          </span>
+        </button>
+
+        <button onclick="toggleSidebarCollapse()" title="Toggle sidebar ([)" class="hidden lg:inline-flex items-center justify-center w-6 h-6 rounded border border-transparent hover:border-[#E4E4E7] hover:bg-white text-[#71717A] hover:text-[#09090B] transition-colors cursor-pointer">
+          <i id="collapseIcon" data-lucide="panel-left-close" class="w-3.5 h-3.5" stroke-width="1.75"></i>
+        </button>
+        <button onclick="toggleMobileSidebar()" class="lg:hidden p-1 rounded text-[#52525B] hover:bg-[#F4F4F5]">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Quick Command Search Trigger -->
+      <div class="p-2.5 border-b border-[#E4E4E7]">
+        <button onclick="openCommandPalette()" class="nav-item-btn w-full flex items-center justify-between px-2.5 py-1.5 rounded-md bg-white border border-[#E4E4E7] hover:border-[#D4D4D8] text-[12.5px] text-[#71717A] transition-colors cursor-pointer">
+          <span class="flex items-center gap-2 truncate">
+            <i data-lucide="search" class="w-3.5 h-3.5 shrink-0 text-[#71717A]" stroke-width="1.75"></i>
+            <span class="nav-label truncate">Jump to view...</span>
+          </span>
+          <kbd class="nav-label font-mono text-[10.5px] text-[#71717A] bg-[#FAFAFA] border border-[#E4E4E7] px-1.5 py-0.2 rounded">⌘K</kbd>
+        </button>
+      </div>
+
+      <!-- 6 Compact Core Domains -->
+      <nav id="domainNav" class="p-2 space-y-0.5">
+        <!-- Rendered by JS -->
+      </nav>
+    </div>
+
+    <!-- Compact Workspace Account Footer -->
+    <div class="p-2.5 border-t border-[#E4E4E7] bg-[#FAFAFA] shrink-0">
+      <div class="flex items-center gap-2.5 px-1.5 py-1">
+        <div class="w-6 h-6 rounded bg-[#1B4332] text-white font-display text-[11px] font-semibold flex items-center justify-center shrink-0">
+          OO
+        </div>
+        <div class="workspace-details min-w-0 flex-1">
+          <div class="text-[12.5px] font-medium text-[#09090B] truncate" title="Olasunkanmi Obasola's Engineering">
+            Olasunkanmi Obasola's Eng...
+          </div>
+          <div class="text-[11px] text-[#71717A] truncate">
+            olasunkanmiobasola118@gmail.com
+          </div>
+        </div>
+      </div>
+
+      <button onclick="showToast('Signed out of engineering workspace')" class="nav-item-btn mt-1 w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-[12.5px] text-[#52525B] hover:text-[#09090B] hover:bg-[#F4F4F5] transition-colors cursor-pointer">
+        <i data-lucide="log-out" class="w-3.5 h-3.5 shrink-0 text-[#71717A]" stroke-width="1.75"></i>
+        <span class="nav-label">Sign out</span>
+      </button>
+
+      <div class="footer-credit mt-2 pt-2 border-t border-[#E4E4E7] px-1.5 text-[11px] text-[#71717A]">
+        Built by <span class="font-medium text-[#52525B]">Olasunkanmi Obasola</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- MAIN APPLICATION SHELL -->
+  <div class="flex-1 flex flex-col min-w-0 bg-white overflow-hidden">
+    
+    <!-- TOP BAR: Breadcrumb + Editorial Title + Global Controls -->
+    <header class="h-12 bg-white border-b border-[#E4E4E7] px-4 sm:px-6 flex items-center justify-between gap-3 shrink-0 z-20">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <button onclick="toggleMobileSidebar()" class="lg:hidden p-1 -ml-1 rounded text-[#52525B] hover:bg-[#F4F4F5]">
+          <i data-lucide="menu" class="w-4 h-4"></i>
+        </button>
+        <div class="flex items-center gap-2 text-[13px] truncate">
+          <span id="breadcrumbDomain" class="text-[#71717A] font-medium">Overview</span>
+          <span class="text-[#D4D4D8]">/</span>
+          <span id="breadcrumbTab" class="font-semibold text-[#09090B]">Dashboard</span>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <!-- Repository Scope Selector -->
+        <div class="relative hidden sm:block">
+          <select id="repoScopeSelect" onchange="handleRepoScopeChange(this.value)" class="appearance-none bg-white border border-[#E4E4E7] hover:border-[#D4D4D8] text-[#09090B] font-mono text-[12px] rounded-md pl-2.5 pr-7 py-1 focus:outline-none focus:border-[#1B4332] cursor-pointer">
+            <option value="all">all-repositories (4)</option>
+            <option value="repohealth-core">repohealth-core</option>
+            <option value="skola-api">skola-api</option>
+            <option value="sqi-portal-ui">sqi-portal-ui</option>
+            <option value="quiznova-web">quiznova-web</option>
+          </select>
+          <i data-lucide="chevrons-up-down" class="w-3 h-3 text-[#71717A] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+        </div>
+
+        <button onclick="runInstantScan()" class="inline-flex items-center gap-1.5 bg-[#1B4332] hover:bg-[#143326] text-white text-[12.5px] font-medium px-3 py-1 rounded-md transition-colors cursor-pointer">
+          <i data-lucide="play" class="w-3 h-3 fill-current"></i>
+          <span>Run scan</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- CONTEXTUAL HORIZONTAL SUB-TAB BAR (Compactly houses all 18 functions) -->
+    <div id="subTabBar" class="bg-[#FAFAFA] border-b border-[#E4E4E7] px-4 sm:px-6 flex items-center justify-between gap-4 overflow-x-auto shrink-0">
+      <!-- Rendered dynamically based on active domain -->
+    </div>
+
+    <!-- MAIN CONTENT WORKSPACE -->
+    <main id="workspaceCanvas" class="flex-1 overflow-y-auto px-4 sm:px-7 py-6">
+      <!-- Rendered dynamically -->
+    </main>
+  </div>
+
+  <!-- SLIDE-OVER PATCH REVIEW DRAWER (520px) -->
+  <div id="drawerBackdrop" onclick="closePatchDrawer()" class="fixed inset-0 bg-[#09090B]/20 z-40 hidden opacity-0 drawer-backdrop"></div>
+  <aside id="patchDrawer" class="fixed inset-y-0 right-0 z-50 w-full max-w-[540px] bg-white border-l border-[#E4E4E7] flex flex-col translate-x-full drawer-panel">
+    <div class="h-12 px-5 border-b border-[#E4E4E7] bg-[#FAFAFA] flex items-center justify-between shrink-0">
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="font-display text-[13.5px] font-semibold text-[#09090B]">Patch review</span>
+        <span id="drawerRepoPill" class="font-mono text-[11.5px] text-[#52525B] bg-white border border-[#E4E4E7] px-2 py-0.5 rounded truncate">skola-api</span>
+      </div>
+      <button onclick="closePatchDrawer()" class="p-1 rounded text-[#52525B] hover:text-[#09090B] hover:bg-[#F4F4F5] cursor-pointer">
+        <i data-lucide="x" class="w-4 h-4"></i>
+      </button>
+    </div>
+
+    <div id="drawerBody" class="flex-1 overflow-y-auto p-5 space-y-5">
+      <!-- Populated dynamically -->
+    </div>
+
+    <div class="px-5 py-3.5 border-t border-[#E4E4E7] bg-[#FAFAFA] flex items-center justify-between gap-3 shrink-0">
+      <div id="drawerFooterMeta" class="text-[12px] text-[#52525B]">
+        Target branch: <span class="font-mono text-[#09090B]">main</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button onclick="closePatchDrawer()" class="px-3 py-1.5 rounded-md border border-[#E4E4E7] bg-white hover:bg-[#F4F4F5] text-[12.5px] font-medium text-[#52525B] cursor-pointer">
+          Close
+        </button>
+        <button id="drawerConfirmPrBtn" onclick="executeDrawerPr()" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-[#1B4332] hover:bg-[#143326] text-white text-[12.5px] font-medium cursor-pointer">
+          <i data-lucide="git-pull-request" class="w-3.5 h-3.5"></i>
+          <span>Create Pull Request</span>
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ⌘K COMMAND PALETTE MODAL -->
+  <div id="cmdModal" onclick="if(event.target===this) closeCommandPalette()" class="fixed inset-0 bg-[#09090B]/25 z-50 hidden items-start justify-center pt-[12vh] px-4">
+    <div class="w-full max-w-[540px] bg-white border border-[#D4D4D8] rounded-lg overflow-hidden">
+      <div class="px-3.5 py-2.5 border-b border-[#E4E4E7] flex items-center gap-2.5">
+        <i data-lucide="search" class="w-4 h-4 text-[#71717A]"></i>
+        <input id="cmdSearchInput" oninput="filterCommandPalette(this.value)" type="text" placeholder="Search all 18 functions, repositories, or CVEs..." class="w-full text-[13.5px] text-[#09090B] placeholder-[#71717A] focus:outline-none" />
+        <kbd class="font-mono text-[11px] text-[#71717A] border border-[#E4E4E7] px-1.5 py-0.5 rounded">ESC</kbd>
+      </div>
+      <div id="cmdResultsList" class="max-h-[340px] overflow-y-auto divide-y divide-[#F4F4F5]">
+        <!-- Populated dynamically -->
+      </div>
+    </div>
+  </div>
+
+  <!-- MINIMAL STATUS TOAST -->
+  <div id="toast" class="fixed bottom-4 right-4 z-50 hidden items-center gap-2 bg-[#09090B] text-white text-[12.5px] font-medium px-3.5 py-2 rounded-md border border-[#27272A]">
+    <span class="w-1.5 h-1.5 rounded-full bg-[#34D399]"></span>
+    <span id="toastMessage">Done</span>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. TAXONOMY: 6 COMPACT DOMAINS -> ALL 18 FUNCTIONS
+    // =========================================================================
+    const DOMAINS = [
+      {
+        id: 'overview',
+        label: 'Overview',
+        icon: 'layout-grid',
+        tabs: [
+          { id: 'dashboard', label: 'Dashboard', desc: 'Executive posture, health trends & priority issues' },
+          { id: 'repositories', label: 'Repositories', desc: 'Connected GitHub repositories & branch protection' },
+          { id: 'scanner', label: 'Repository Scanner', desc: 'Live diagnostic static & secret scanner runner' },
+          { id: 'history', label: 'Scan History', desc: 'Immutable audit log of automated and manual scans' }
+        ]
+      },
+      {
+        id: 'ai-doctor',
+        label: 'AI Doctor & Fixes',
+        icon: 'stethoscope',
+        hasDot: true,
+        tabs: [
+          { id: 'diagnosis', label: 'AI Diagnosis', desc: 'Root-cause architectural & security reasoning clusters' },
+          { id: 'fix-center', label: 'AI Fix Center', desc: 'Interactive unified diff workbench & PR generator' },
+          { id: 'assistant', label: 'AI Assistant', desc: 'Codebase-aware Q&A copilot across connected repos' }
+        ]
+      },
+      {
+        id: 'intelligence',
+        label: 'Intelligence',
+        icon: 'shield-check',
+        tabs: [
+          { id: 'security', label: 'Security Center', desc: 'CVE/CWE exposure matrix & secret leak checks' },
+          { id: 'code-quality', label: 'Code Quality', desc: 'Cyclomatic complexity, coverage & duplication metrics' },
+          { id: 'dependencies', label: 'Dependencies', desc: 'SBOM package inventory & 1-click security bumps' },
+          { id: 'architecture', label: 'Architecture', desc: 'Service dependency topology & coupling boundaries' }
+        ]
+      },
+      {
+        id: 'reporting',
+        label: 'Reporting & Ops',
+        icon: 'bar-chart-2',
+        badgeKey: 'unreadNotifications',
+        tabs: [
+          { id: 'analytics', label: 'Analytics', desc: 'Mean time to remediate (MTTR) & velocity metrics' },
+          { id: 'reports', label: 'Reports', desc: 'Executive compliance & SOC2 audit report exports' },
+          { id: 'notifications', label: 'Notifications', desc: 'Actionable alert triage inbox' }
+        ]
+      },
+      {
+        id: 'workspace',
+        label: 'Workspace',
+        icon: 'sliders-horizontal',
+        tabs: [
+          { id: 'ai-settings', label: 'AI Model Settings', desc: 'Model routing, token caps & redaction policies' },
+          { id: 'settings', label: 'General Settings', desc: 'GitHub App webhooks & branch merge gates' },
+          { id: 'team', label: 'Team Management', desc: 'Role-based access control & workspace members' }
+        ]
+      },
+      {
+        id: 'admin',
+        label: 'Admin Metrics',
+        icon: 'shield',
+        tabs: [
+          { id: 'telemetry', label: 'System Telemetry', desc: 'Scan throughput, p50/p95 latency & worker health' },
+          { id: 'economics', label: 'Token Economics', desc: 'LLM token consumption, prompt cache hit rate & cost' },
+          { id: 'audit-quotas', label: 'Audit & Quotas', desc: 'Workspace usage quotas & immutable system audit log' }
+        ]
+      }
+    ];
+
+    // =========================================================================
+    // 2. APPLICATION STATE & REALISTIC ENGINEERING DATA
+    // =========================================================================
+    let activeDomainId = 'overview';
+    let activeTabId = 'dashboard';
+    let sidebarCollapsed = false;
+    let selectedRepoScope = 'all';
+    let chartSeries = 'overall';
+    let adminTimeframe = '7d';
+    let activePatchId = null;
+    let selectedWorkbenchIssueId = 'iss-101';
+    let scanInProgress = false;
+
+    const REPOS = [
+      { name: 'repohealth-core', lang: 'TypeScript', branch: 'main', sha: '8f4c12a', score: 94, delta: '+2', critical: 0, moderate: 1, coverage: 91.4, complexity: 3.2, lastScan: '14m ago', webhook: 'Active' },
+      { name: 'skola-api', lang: 'Node.js / Go', branch: 'main', sha: '3d91e07', score: 81, delta: '-3', critical: 1, moderate: 2, coverage: 82.0, complexity: 6.8, lastScan: '42m ago', webhook: 'Active' },
+      { name: 'sqi-portal-ui', lang: 'React / TS', branch: 'main', sha: 'c71b804', score: 92, delta: '+4', critical: 0, moderate: 1, coverage: 88.7, complexity: 2.9, lastScan: '1h ago', webhook: 'Active' },
+      { name: 'quiznova-web', lang: 'Next.js', branch: 'main', sha: '5a09d31', score: 85, delta: '+1', critical: 1, moderate: 1, coverage: 84.5, complexity: 4.7, lastScan: '2h ago', webhook: 'Active' }
+    ];
+
+    const ISSUES = [
+      {
+        id: 'iss-101',
+        cwe: 'CWE-89',
+        severity: 'Critical',
+        repo: 'skola-api',
+        file: 'src/modules/transcripts/query.ts:118',
+        title: 'Unparameterized ORDER BY column allows SQL injection in student transcript export',
+        confidence: '99.4%',
+        detected: '42m ago',
+        prNumber: '#314',
+        prCreated: false,
+        diagnosis: 'User-controlled `sortField` query input is interpolated directly into a PostgreSQL `ORDER BY` clause. Because SQL bind parameters cannot parameterize identifiers, an attacker can inject arbitrary subqueries. Enforcing a strict allowlist map eliminates the injection vector.',
+        callPath: 'GET /v1/transcripts → TranscriptController.export() → query.ts:118',
+        diff: [
+          { t: 'ctx', o: 116, n: 116, c: 'export async function listTranscripts(tenantId: string, sortField: string) {' },
+          { t: 'ctx', o: 117, n: 117, c: '  const safeTenant = assertUuid(tenantId);' },
+          { t: 'del', o: 118, n: null, c: '  return db.query(`SELECT * FROM transcripts WHERE tenant_id = $1 ORDER BY ${sortField} DESC`, [safeTenant]);' },
+          { t: 'add', o: null, n: 118, c: '  const SORT_COLUMNS: Record<string, string> = { created: "created_at", gpa: "cumulative_gpa", term: "academic_term" };' },
+          { t: 'add', o: null, n: 119, c: '  const column = SORT_COLUMNS[sortField] ?? "created_at";' },
+          { t: 'add', o: null, n: 120, c: '  return db.query(`SELECT * FROM transcripts WHERE tenant_id = $1 ORDER BY ${column} DESC`, [safeTenant]);' },
+          { t: 'ctx', o: 119, n: 121, c: '}' }
+        ]
+      },
+      {
+        id: 'iss-102',
+        cwe: 'CWE-347',
+        severity: 'Critical',
+        repo: 'quiznova-web',
+        file: 'src/server/auth/session.ts:64',
+        title: 'JWT verification accepts asymmetric/symmetric algorithm confusion',
+        confidence: '98.1%',
+        detected: '2h ago',
+        prNumber: '#188',
+        prCreated: false,
+        diagnosis: '`jwtVerify()` is invoked without pinning `algorithms: ["RS256"]`. A forged token declaring `HS256` signed with the public RSA PEM key could bypass session authentication.',
+        callPath: 'Middleware.auth → verifySessionCookie() → session.ts:64',
+        diff: [
+          { t: 'ctx', o: 62, n: 62, c: 'export async function verifySessionCookie(token: string, publicKey: KeyLike) {' },
+          { t: 'del', o: 63, n: null, c: '  const { payload } = await jwtVerify(token, publicKey);' },
+          { t: 'add', o: null, n: 63, c: '  const { payload } = await jwtVerify(token, publicKey, {' },
+          { t: 'add', o: null, n: 64, c: '    algorithms: ["RS256"],' },
+          { t: 'add', o: null, n: 65, c: '    issuer: "urn:quiznova:auth",' },
+          { t: 'add', o: null, n: 66, c: '  });' },
+          { t: 'ctx', o: 64, n: 67, c: '  return payload;' }
+        ]
+      },
+      {
+        id: 'iss-103',
+        cwe: 'CWE-345',
+        severity: 'Moderate',
+        repo: 'skola-api',
+        file: 'src/webhooks/paystack.ts:41',
+        title: 'Webhook JSON body parsed prior to HMAC-SHA512 signature verification',
+        confidence: '96.8%',
+        detected: '3h ago',
+        prNumber: '#315',
+        prCreated: false,
+        diagnosis: 'Parsing untrusted JSON payloads before verifying `x-paystack-signature` exposes the worker to CPU-bound parser amplification from unauthenticated callers.',
+        callPath: 'POST /webhooks/paystack → paystack.ts:41',
+        diff: [
+          { t: 'ctx', o: 39, n: 39, c: 'export async function handlePaystackEvent(rawBody: string, signature: string) {' },
+          { t: 'del', o: 40, n: null, c: '  const payload = JSON.parse(rawBody);' },
+          { t: 'del', o: 41, n: null, c: '  if (!isValidHmac(rawBody, signature)) throw new UnauthorizedError();' },
+          { t: 'add', o: null, n: 40, c: '  if (!isValidHmac(rawBody, signature)) throw new UnauthorizedError();' },
+          { t: 'add', o: null, n: 41, c: '  const payload = JSON.parse(rawBody);' },
+          { t: 'ctx', o: 42, n: 42, c: '  return enqueueBillingEvent(payload);' }
+        ]
+      },
+      {
+        id: 'iss-104',
+        cwe: 'CWE-1321',
+        severity: 'Moderate',
+        repo: 'repohealth-core',
+        file: 'packages/ast-diff/mergeConfig.ts:29',
+        title: 'Recursive rule config merge vulnerable to prototype pollution',
+        confidence: '95.2%',
+        detected: '5h ago',
+        prNumber: '#492',
+        prCreated: false,
+        diagnosis: '`deepMerge()` copies keys from `.repohealthrc.json` without guarding against `__proto__` or `constructor` keys.',
+        callPath: 'ScannerRunner.loadPolicy() → mergeConfig.ts:29',
+        diff: [
+          { t: 'ctx', o: 27, n: 27, c: '  for (const key of Object.keys(source)) {' },
+          { t: 'add', o: null, n: 28, c: '    if (key === "__proto__" || key === "constructor" || key === "prototype") continue;' },
+          { t: 'ctx', o: 28, n: 29, c: '    target[key] = source[key];' },
+          { t: 'ctx', o: 29, n: 30, c: '  }' }
+        ]
+      }
+    ];
+
+    const TREND_DATA = {
+      overall: [82, 83, 83, 84, 85, 84, 86, 86, 87, 87, 88, 88],
+      security: [76, 77, 78, 78, 80, 81, 81, 83, 84, 84, 85, 86],
+      quality: [88, 88, 89, 89, 89, 88, 90, 90, 91, 91, 91, 92],
+      labels: ['Dec 03', 'Dec 04', 'Dec 05', 'Dec 06', 'Dec 07', 'Dec 08', 'Dec 09', 'Dec 10', 'Dec 11', 'Dec 12', 'Dec 13', 'Dec 14']
+    };
+
+    const SCAN_LEDGER = [
+      { id: 'SCN-9418', repo: 'repohealth-core', sha: '8f4c12a', trigger: 'Push (main)', duration: '1.62s', delta: '+2', findings: '0 crit / 1 mod', time: '14 mins ago' },
+      { id: 'SCN-9417', repo: 'skola-api', sha: '3d91e07', trigger: 'PR #312', duration: '2.48s', delta: '-3', findings: '1 crit / 2 mod', time: '42 mins ago' },
+      { id: 'SCN-9416', repo: 'sqi-portal-ui', sha: 'c71b804', trigger: 'Push (main)', duration: '1.41s', delta: '+4', findings: '0 crit / 1 mod', time: '1 hour ago' },
+      { id: 'SCN-9415', repo: 'quiznova-web', sha: '5a09d31', trigger: 'Scheduled', duration: '2.19s', delta: '+1', findings: '1 crit / 1 mod', time: '2 hours ago' },
+      { id: 'SCN-9414', repo: 'repohealth-core', sha: '7a11f90', trigger: 'PR #490', duration: '1.55s', delta: '0', findings: '0 crit / 1 mod', time: '4 hours ago' }
+    ];
+
+    const PACKAGES = [
+      { name: 'jsonwebtoken', repo: 'skola-api', current: '8.5.1', target: '9.0.2', license: 'MIT', advisory: 'CVE-2022-23529 (High)', fixed: false },
+      { name: 'jose', repo: 'quiznova-web', current: '4.14.4', target: '5.9.6', license: 'MIT', advisory: 'CVE-2024-28176 (Moderate)', fixed: false },
+      { name: 'fastify', repo: 'repohealth-core', current: '4.26.1', target: '4.28.1', license: 'MIT', advisory: 'Minor security hardening', fixed: false },
+      { name: 'zod', repo: 'sqi-portal-ui', current: '3.22.4', target: '3.23.8', license: 'MIT', advisory: 'Up to date (minor)', fixed: true }
+    ];
+
+    let NOTIFICATIONS = [
+      { id: 1, sev: 'Critical', title: 'CWE-89 SQL injection vector flagged in skola-api', meta: 'src/modules/transcripts/query.ts:118 · 42m ago', unread: true, issueId: 'iss-101' },
+      { id: 2, sev: 'Critical', title: 'JWT algorithm pinning missing in quiznova-web', meta: 'src/server/auth/session.ts:64 · 2h ago', unread: true, issueId: 'iss-102' },
+      { id: 3, sev: 'Moderate', title: 'Paystack webhook signature verified after JSON.parse', meta: 'src/webhooks/paystack.ts:41 · 3h ago', unread: true, issueId: 'iss-103' },
+      { id: 4, sev: 'Info', title: 'Automated PR #489 merged in repohealth-core (+2 score)', meta: 'Commit 8f4c12a · 3h ago', unread: true, issueId: null },
+      { id: 5, sev: 'Moderate', title: 'Prototype pollution guard suggested in ast-diff/mergeConfig.ts', meta: 'repohealth-core · 5h ago', unread: true, issueId: 'iss-104' },
+      { id: 6, sev: 'Info', title: 'Daily scheduled scan completed across 4 repositories', meta: 'Aggregate score: 88 / 100 · 09:00 WAT', unread: true, issueId: null },
+      { id: 7, sev: 'Warning', title: 'jsonwebtoken 8.5.1 has a known high-severity patch (9.0.2)', meta: 'skola-api/package.json · Yesterday', unread: true, issueId: null },
+      { id: 8, sev: 'Info', title: 'SOC2 Type II continuous compliance snapshot archived', meta: 'Reports · Yesterday', unread: true, issueId: null },
+      { id: 9, sev: 'Info', title: 'Prompt cache hit rate reached 74.2% (saved $41.80 this week)', meta: 'Admin Telemetry · 2d ago', unread: true, issueId: null },
+      { id: 10, sev: 'Info', title: 'GitHub App installation token rotated automatically', meta: 'Workspace Security · 3d ago', unread: true, issueId: null }
+    ];
+
+    let ASSISTANT_MESSAGES = [
+      {
+        role: 'assistant',
+        text: 'Connected to <span class="font-mono text-[12px]">repohealth-core</span>, <span class="font-mono text-[12px]">skola-api</span>, <span class="font-mono text-[12px]">sqi-portal-ui</span>, and <span class="font-mono text-[12px]">quiznova-web</span>. Ask for root-cause traces, patch diffs, or dependency risk analysis.'
+      }
+    ];
+
+    const ADMIN_DATA = {
+      '24h': { scans: '218', p50: '1.72s', p95: '3.88s', tokens: '612K', cost: '$2.64', workspaces: '14', throughput: [14, 18, 22, 19, 26, 31, 28, 34, 29, 38, 35, 42], latency: [3.4, 3.6, 3.9, 3.5, 4.0, 4.1, 3.8, 4.2, 3.7, 3.9, 3.8, 3.9] },
+      '7d':  { scans: '1,482', p50: '1.84s', p95: '4.12s', tokens: '4.28M', cost: '$18.42', workspaces: '14', throughput: [180, 195, 210, 204, 228, 241, 224, 236, 252, 248, 261, 274], latency: [4.3, 4.2, 4.4, 4.1, 4.2, 4.0, 4.1, 3.9, 4.1, 4.0, 4.1, 4.1] },
+      '30d': { scans: '6,190', p50: '1.89s', p95: '4.25s', tokens: '17.9M', cost: '$76.10', workspaces: '14', throughput: [160, 172, 185, 190, 202, 215, 210, 224, 230, 238, 245, 258], latency: [4.5, 4.4, 4.4, 4.3, 4.3, 4.2, 4.2, 4.2, 4.1, 4.2, 4.1, 4.2] },
+      '90d': { scans: '18,410', p50: '1.94s', p95: '4.40s', tokens: '51.4M', cost: '$218.90', workspaces: '14', throughput: [140, 152, 165, 178, 184, 196, 205, 212, 220, 228, 239, 251], latency: [4.8, 4.7, 4.6, 4.5, 4.5, 4.4, 4.4, 4.3, 4.3, 4.3, 4.2, 4.4] }
+    };
+
+    // =========================================================================
+    // 3. NAVIGATION & COMPACT SHELL CONTROLLERS
+    // =========================================================================
+    function renderDomainNav() {
+      const nav = document.getElementById('domainNav');
+      const unreadCount = NOTIFICATIONS.filter(n => n.unread).length;
+
+      nav.innerHTML = DOMAINS.map(domain => {
+        const isActive = domain.id === activeDomainId;
+        const btnClass = isActive
+          ? 'bg-white text-[#09090B] font-medium border border-[#E4E4E7]'
+          : 'text-[#52525B] hover:text-[#09090B] hover:bg-[#F4F4F5] border border-transparent';
+        const iconClass = isActive ? 'text-[#1B4332]' : 'text-[#71717A]';
+
+        return `
+          <button
+            onclick="selectDomain('${domain.id}')"
+            title="${domain.label}"
+            class="nav-item-btn w-full flex items-center justify-between px-2.5 py-1.5 rounded-md text-[13px] transition-colors cursor-pointer ${btnClass}">
+            <span class="flex items-center gap-2.5 min-w-0">
+              <i data-lucide="${domain.icon}" class="w-4 h-4 shrink-0 ${iconClass}" stroke-width="1.75"></i>
+              <span class="nav-label truncate">${domain.label}</span>
+            </span>
+            ${domain.hasDot ? `<span class="nav-badge-full w-1.5 h-1.5 rounded-full bg-[#1B4332]"></span>` : ''}
+            ${domain.badgeKey === 'unreadNotifications' && unreadCount > 0
+              ? `<span class="nav-badge-full font-mono text-[11px] font-medium text-[#1B4332] bg-[#ECFDF5] border border-[#A7F3D0] px-1.5 rounded tabular-nums">${unreadCount}</span>`
+              : ''}
+          </button>
+        `;
+      }).join('');
+
+      lucide.createIcons();
+    }
+
+    function renderSubTabBar() {
+      const domain = DOMAINS.find(d => d.id === activeDomainId);
+      const bar = document.getElementById('subTabBar');
+      const unreadCount = NOTIFICATIONS.filter(n => n.unread).length;
+
+      document.getElementById('breadcrumbDomain').textContent = domain.label;
+      const currentTab = domain.tabs.find(t => t.id === activeTabId) || domain.tabs[0];
+      document.getElementById('breadcrumbTab').textContent = currentTab.label;
+
+      bar.innerHTML = `
+        <div class="flex items-center gap-1">
+          ${domain.tabs.map(tab => {
+            const isTabActive = tab.id === activeTabId;
+            const tabClass = isTabActive
+              ? 'border-[#1B4332] text-[#09090B] font-medium'
+              : 'border-transparent text-[#52525B] hover:text-[#09090B]';
+            const showNotifPill = tab.id === 'notifications' && unreadCount > 0;
+
+            return `
+              <button
+                onclick="selectTab('${tab.id}')"
+                class="inline-flex items-center gap-1.5 px-3 py-2.5 border-b-2 text-[13px] whitespace-nowrap transition-colors cursor-pointer ${tabClass}">
+                <span>${tab.label}</span>
+                ${showNotifPill ? `<span class="font-mono text-[10.5px] text-[#1B4332] bg-[#ECFDF5] border border-[#A7F3D0] px-1.5 rounded tabular-nums">${unreadCount}</span>` : ''}
+              </button>
+            `;
+          }).join('')}
+        </div>
+        <div class="hidden md:block text-[12px] text-[#71717A] truncate">
+          ${currentTab.desc}
+        </div>
+      `;
+    }
+
+    function selectDomain(domainId) {
+      activeDomainId = domainId;
+      const domain = DOMAINS.find(d => d.id === domainId);
+      activeTabId = domain.tabs[0].id;
+      syncNavigationAndRender();
+    }
+
+    function selectTab(tabId) {
+      activeTabId = tabId;
+      syncNavigationAndRender();
+    }
+
+    function selectDomainAndTab(domainId, tabId) {
+      activeDomainId = domainId;
+      activeTabId = tabId;
+      syncNavigationAndRender();
+    }
+
+    function syncNavigationAndRender() {
+      renderDomainNav();
+      renderSubTabBar();
+      renderActiveView();
+      if (window.innerWidth < 1024) {
+        document.getElementById('sidebar').classList.add('-translate-x-full');
+        document.getElementById('mobileOverlay').classList.add('hidden');
+      }
+    }
+
+    function toggleSidebarCollapse() {
+      sidebarCollapsed = !sidebarCollapsed;
+      const sb = document.getElementById('sidebar');
+      const icon = document.getElementById('collapseIcon');
+      sb.style.width = sidebarCollapsed ? '56px' : '224px';
+      sb.classList.toggle('sidebar-collapsed', sidebarCollapsed);
+      icon.setAttribute('data-lucide', sidebarCollapsed ? 'panel-left-open' : 'panel-left-close');
+      lucide.createIcons();
+      setTimeout(() => {
+        if (activeTabId === 'dashboard') drawHealthTrendSvg();
+        if (activeTabId === 'telemetry') drawAdminTelemetrySvg();
+      }, 200);
+    }
+
+    function toggleMobileSidebar() {
+      const sb = document.getElementById('sidebar');
+      const ov = document.getElementById('mobileOverlay');
+      const hidden = sb.classList.contains('-translate-x-full');
+      sb.classList.toggle('-translate-x-full', !hidden);
+      ov.classList.toggle('hidden', !hidden);
+    }
+
+    function handleRepoScopeChange(val) {
+      selectedRepoScope = val;
+      renderActiveView();
+    }
+
+    function runInstantScan() {
+      selectDomainAndTab('overview', 'scanner');
+      setTimeout(() => executeDiagnosticScan(), 80);
+    }
+
+    // =========================================================================
+    // 4. VIEW ROUTER (ALL 18 FUNCTIONS)
+    // =========================================================================
+    function renderActiveView() {
+      const canvas = document.getElementById('workspaceCanvas');
+      switch (activeTabId) {
+        // 1. OVERVIEW
+        case 'dashboard':
+          canvas.innerHTML = viewDashboard();
+          drawHealthTrendSvg();
+          break;
+        case 'repositories':
+          canvas.innerHTML = viewRepositories();
+          break;
+        case 'scanner':
+          canvas.innerHTML = viewScanner();
+          break;
+        case 'history':
+          canvas.innerHTML = viewScanHistory();
+          break;
+        // 2. AI DOCTOR & FIXES
+        case 'diagnosis':
+          canvas.innerHTML = viewAiDiagnosis();
+          break;
+        case 'fix-center':
+          canvas.innerHTML = viewAiFixCenter();
+          break;
+        case 'assistant':
+          canvas.innerHTML = viewAiAssistant();
+          break;
+        // 3. INTELLIGENCE
+        case 'security':
+          canvas.innerHTML = viewSecurityCenter();
+          break;
+        case 'code-quality':
+          canvas.innerHTML = viewCodeQuality();
+          break;
+        case 'dependencies':
+          canvas.innerHTML = viewDependencies();
+          break;
+        case 'architecture':
+          canvas.innerHTML = viewArchitecture();
+          break;
+        // 4. REPORTING & OPS
+        case 'analytics':
+          canvas.innerHTML = viewAnalytics();
+          break;
+        case 'reports':
+          canvas.innerHTML = viewReports();
+          break;
+        case 'notifications':
+          canvas.innerHTML = viewNotifications();
+          break;
+        // 5. WORKSPACE
+        case 'ai-settings':
+          canvas.innerHTML = viewAiModelSettings();
+          break;
+        case 'settings':
+          canvas.innerHTML = viewGeneralSettings();
+          break;
+        case 'team':
+          canvas.innerHTML = viewTeamManagement();
+          break;
+        // 6. ADMIN METRICS
+        case 'telemetry':
+          canvas.innerHTML = viewAdminTelemetry();
+          drawAdminTelemetrySvg();
+          break;
+        case 'economics':
+          canvas.innerHTML = viewAdminEconomics();
+          break;
+        case 'audit-quotas':
+          canvas.innerHTML = viewAdminAuditQuotas();
+          break;
+      }
+      lucide.createIcons();
+    }
+
+    // =========================================================================
+    // DOMAIN 1: OVERVIEW (Dashboard, Repositories, Repository Scanner, Scan History)
+    // =========================================================================
+    function viewDashboard() {
+      const filteredIssues = selectedRepoScope === 'all'
+        ? ISSUES
+        : ISSUES.filter(i => i.repo === selectedRepoScope);
+
+      const repoObj = selectedRepoScope === 'all'
+        ? null
+        : REPOS.find(r => r.name === selectedRepoScope);
+
+      const openPrCount = ISSUES.filter(i => i.prCreated).length + 3;
+
+      return `
+        <div class="max-w-[1280px] mx-auto space-y-6">
+          
+          <!-- Editorial Header -->
+          <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+            <div>
+              <h1 class="font-display text-[22px] font-semibold text-[#09090B] leading-tight">
+                Engineering <span class="font-editorial text-[26px] text-[#1B4332]">posture</span>
+              </h1>
+              <p class="text-[13px] text-[#71717A] mt-0.5">
+                Continuous static analysis, vulnerability triage, and verified pull request synthesis.
+              </p>
+            </div>
+            <div class="text-[12px] text-[#71717A] font-mono tabular-nums">
+              Last synced: Dec 14, 2026 · 15:14 WAT
+            </div>
+          </div>
+
+          <!-- 4 Hairline KPI Cells -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 border border-[#E4E4E7] rounded-lg bg-white divide-y sm:divide-y-0 sm:divide-x divide-[#E4E4E7]">
+            <div class="p-4 sm:p-5">
+              <div class="text-[12.5px] font-medium text-[#52525B]">Composite Health Index</div>
+              <div class="mt-2 flex items-baseline gap-2">
+                <span class="font-display text-[26px] font-semibold text-[#09090B] tabular-nums">${repoObj ? repoObj.score : '88'}</span>
+                <span class="text-[13px] text-[#71717A] tabular-nums">/ 100</span>
+                <span class="font-mono text-[11.5px] text-[#1B4332] bg-[#ECFDF5] border border-[#A7F3D0] px-1.5 py-0.2 rounded tabular-nums">${repoObj ? repoObj.delta : '+3.0'}</span>
+              </div>
+              <div class="mt-1.5 text-[12px] text-[#71717A]">${repoObj ? `Head ${repoObj.sha} on ${repoObj.branch}` : 'Weighted across 4 production repos'}</div>
+            </div>
+
+            <div class="p-4 sm:p-5">
+              <div class="text-[12.5px] font-medium text-[#52525B]">Active Security Exposure</div>
+              <div class="mt-2 flex items-baseline gap-2">
+                <span class="font-display text-[26px] font-semibold text-[#09090B] tabular-nums">${repoObj ? repoObj.critical : '2'}</span>
+                <span class="text-[13px] text-[#DC2626] font-medium">critical</span>
+                <span class="text-[13px] text-[#71717A] tabular-nums">· ${repoObj ? repoObj.moderate : '5'} moderate</span>
+              </div>
+              <div class="mt-1.5 text-[12px] text-[#71717A]">0 leaked secrets in commit history</div>
+            </div>
+
+            <div class="p-4 sm:p-5">
+              <div class="text-[12.5px] font-medium text-[#52525B]">Mean Time to Remediate</div>
+              <div class="mt-2 flex items-baseline gap-2">
+                <span class="font-display text-[26px] font-semibold text-[#09090B] tabular-nums">3.8h</span>
+                <span class="font-mono text-[11.5px] text-[#1B4332] bg-[#ECFDF5] border border-[#A7F3D0] px-1.5 py-0.2 rounded tabular-nums">-34%</span>
+              </div>
+              <div class="mt-1.5 text-[12px] text-[#71717A]">Median time from detection to PR merge</div>
+            </div>
+
+            <div class="p-4 sm:p-5">
+              <div class="text-[12.5px] font-medium text-[#52525B]">Verified AI Pull Requests</div>
+              <div class="mt-2 flex items-baseline gap-2">
+                <span class="font-display text-[26px] font-semibold text-[#09090B] tabular-nums">${openPrCount}</span>
+                <span class="text-[13px] text-[#52525B]">ready to merge</span>
+              </div>
+              <div class="mt-1.5 text-[12px] text-[#71717A]">100% passing unit & type checks</div>
+            </div>
+          </div>
+
+          <!-- Split Grid: 12-Day Trajectory Chart + Repository Health Matrix -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            
+            <!-- Left 7 Cols: Multi-Series Trend Chart -->
+            <section class="lg:col-span-7 border border-[#E4E4E7] rounded-lg bg-white p-5 flex flex-col justify-between">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                <div>
+                  <h2 class="font-display text-[14.5px] font-semibold text-[#09090B]">Health Score Trajectory</h2>
+                  <p class="text-[12px] text-[#71717A]">12-day rolling index across commits on <span class="font-mono">main</span></p>
+                </div>
+                <div class="inline-flex border border-[#E4E4E7] rounded-md p-0.5 bg-[#FAFAFA] text-[12px]">
+                  ${['overall', 'security', 'quality'].map(key => `
+                    <button onclick="switchChartSeries('${key}')" class="px-2.5 py-1 rounded capitalize transition-colors cursor-pointer ${chartSeries === key ? 'bg-white text-[#09090B] font-medium border border-[#E4E4E7]' : 'text-[#52525B] hover:text-[#09090B] border border-transparent'}">
+                      ${key}
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+
+              <div id="trendChartBox" class="relative w-full h-[210px] select-none">
+                <svg id="trendChartSvg" class="w-full h-full overflow-visible"></svg>
+                <div id="trendTooltip" class="hidden pointer-events-none absolute z-10 bg-white border border-[#D4D4D8] rounded px-2.5 py-1.5 text-[11.5px] text-[#09090B]"></div>
+              </div>
+            </section>
+
+            <!-- Right 5 Cols: Repository Health Breakdown -->
+            <section class="lg:col-span-5 border border-[#E4E4E7] rounded-lg bg-white overflow-hidden flex flex-col">
+              <div class="px-4 py-3.5 border-b border-[#E4E4E7] flex items-center justify-between">
+                <div>
+                  <h2 class="font-display text-[14.5px] font-semibold text-[#09090B]">Repository Matrix</h2>
+                  <p class="text-[12px] text-[#71717A]">Click a repository to inspect diagnostics</p>
+                </div>
+                <button onclick="selectTab('repositories')" class="text-[12px] font-medium text-[#1B4332] hover:underline cursor-pointer">
+                  All repos →
+                </button>
+              </div>
+              <div class="divide-y divide-[#E4E4E7] flex-1">
+                ${REPOS.map(r => {
+                  const dotColor = r.score >= 90 ? 'bg-[#15803D]' : r.score >= 85 ? 'bg-[#1B4332]' : 'bg-[#D97706]';
+                  return `
+                    <div onclick="selectTab('repositories')" class="px-4 py-3 hover:bg-[#FAFAFA] flex items-center justify-between gap-3 cursor-pointer transition-colors">
+                      <div class="min-w-0">
+                        <div class="flex items-center gap-2">
+                          <span class="w-1.5 h-1.5 rounded-full ${dotColor}"></span>
+                          <span class="font-mono text-[12.5px] font-medium text-[#09090B] truncate">${r.name}</span>
+                          <span class="font-mono text-[11px] text-[#71717A]">${r.sha}</span>
+                        </div>
+                        <div class="text-[11.5px] text-[#71717A] mt-0.5 pl-3.5">
+                          ${r.lang} · Coverage ${r.coverage}% · Scanned ${r.lastScan}
+                        </div>
+                      </div>
+                      <div class="text-right shrink-0 tabular-nums">
+                        <div class="font-display text-[14px] font-semibold text-[#09090B]">${r.score}</div>
+                        <div class="font-mono text-[11px] ${r.delta.startsWith('-') ? 'text-[#DC2626]' : 'text-[#1B4332]'}">${r.delta}</div>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </section>
+          </div>
+
+          <!-- Priority Remediation Queue Table -->
+          <section class="border border-[#E4E4E7] rounded-lg bg-white overflow-hidden">
+            <div class="px-5 py-3.5 border-b border-[#E4E4E7] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h2 class="font-display text-[14.5px] font-semibold text-[#09090B]">Priority Remediation Queue</h2>
+                <p class="text-[12px] text-[#71717A]">High-confidence findings with pre-verified code patches</p>
+              </div>
+              <button onclick="selectDomainAndTab('ai-doctor', 'fix-center')" class="text-[12.5px] font-medium text-[#1B4332] hover:underline cursor-pointer">
+                Open Fix Center workbench →
+              </button>
+            </div>
+
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="border-b border-[#E4E4E7] bg-[#FAFAFA] text-[11.5px] font-medium text-[#52525B]">
+                    <th class="py-2.5 px-5">Finding & File Location</th>
+                    <th class="py-2.5 px-4">Repository</th>
+                    <th class="py-2.5 px-4">Severity</th>
+                    <th class="py-2.5 px-4">Confidence</th>
+                    <th class="py-2.5 px-5 text-right">Patch</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-[#E4E4E7] text-[13px]">
+                  ${filteredIssues.map(iss => {
+                    const dot = iss.severity === 'Critical' ? 'bg-[#DC2626]' : 'bg-[#D97706]';
+                    return `
+                      <tr class="hover:bg-[#FAFAFA] transition-colors">
+                        <td class="py-3 px-5">
+                          <div class="font-medium text-[#09090B]">${iss.title}</div>
+                          <div class="font-mono text-[11.5px] text-[#71717A] mt-0.5">${iss.cwe} · ${iss.file}</div>
+                        </td>
+                        <td class="py-3 px-4 font-mono text-[12px] text-[#52525B] whitespace-nowrap">${iss.repo}</td>
+                        <td class="py-3 px-4 whitespace-nowrap">
+                          <span class="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#09090B]">
+                            <span class="w-1.5 h-1.5 rounded-full ${dot}"></span>
+                            ${iss.severity}
+                          </span>
+                        </td>
+                        <td class="py-3 px-4 font-mono text-[12px] text-[#52525B] tabular-nums whitespace-nowrap">${iss.confidence}</td>
+                        <td class="py-3 px-5 text-right whitespace-nowrap">
+                          ${iss.prCreated
+                            ? `<span class="font-mono text-[12px] text-[#1B4332] font-medium">PR ${iss.prNumber} open</span>`
+                            : `<button onclick="openPatchDrawer('${iss.id}')" class="text-[12.5px] font-medium text-[#1B4332] hover:underline cursor-pointer">Review patch</button>`
+                          }
+                        </td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      `;
+    }
+
+    function switchChartSeries(series) {
+      chartSeries = series;
+      renderActiveView();
+    }
+
+    function drawHealthTrendSvg() {
+      const box = document.getElementById('trendChartBox');
+      const svg = document.getElementById('trendChartSvg');
+      const tip = document.getElementById('trendTooltip');
+      if (!box || !svg) return;
+
+      const values = TREND_DATA[chartSeries];
+      const labels = TREND_DATA.labels;
+      const w = box.clientWidth || 620;
+      const h = 210;
+      const padL = 34, padR = 14, padT = 14, padB = 26;
+      const plotW = w - padL - padR;
+      const plotH = h - padT - padB;
+      const minV = 70, maxV = 96;
+
+      const xPos = i => padL + (i / (values.length - 1)) * plotW;
+      const yPos = v => padT + plotH - ((v - minV) / (maxV - minV)) * plotH;
+
+      const yGrid = [75, 80, 85, 90, 95].map(tick => `
+        <line x1="${padL}" y1="${yPos(tick)}" x2="${w - padR}" y2="${yPos(tick)}" stroke="#F4F4F5" stroke-width="1"/>
+        <text x="${padL - 8}" y="${yPos(tick) + 3.5}" text-anchor="end" fill="#71717A" font-size="11" font-family="JetBrains Mono, monospace">${tick}</text>
+      `).join('');
+
+      const xLabels = labels.map((lbl, i) => i % 2 === 0 ? `
+        <text x="${xPos(i)}" y="${h - 6}" text-anchor="middle" fill="#71717A" font-size="11" font-family="Inter, sans-serif">${lbl}</text>
+      ` : '').join('');
+
+      const lineD = values.map((v, i) => `${i === 0 ? 'M' : 'L'} ${xPos(i).toFixed(1)} ${yPos(v).toFixed(1)}`).join(' ');
+
+      const cols = values.map((v, i) => {
+        const cx = xPos(i), cy = yPos(v), sw = plotW / values.length;
+        return `
+          <g class="t-col cursor-crosshair" data-i="${i}">
+            <line id="tg-${i}" x1="${cx}" y1="${padT}" x2="${cx}" y2="${padT + plotH}" stroke="#D4D4D8" stroke-width="1" opacity="0"/>
+            <circle id="td-${i}" cx="${cx}" cy="${cy}" r="3.5" fill="#1B4332" stroke="#FFFFFF" stroke-width="1.5" opacity="0"/>
+            <rect x="${cx - sw / 2}" y="${padT}" width="${sw}" height="${plotH}" fill="transparent"/>
+          </g>
+        `;
+      }).join('');
+
+      svg.innerHTML = `${yGrid}${xLabels}<path d="${lineD}" fill="none" stroke="#1B4332" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>${cols}`;
+
+      svg.querySelectorAll('.t-col').forEach(el => {
+        const i = Number(el.getAttribute('data-i'));
+        el.addEventListener('mouseenter', () => {
+          document.getElementById(`tg-${i}`).setAttribute('opacity', '1');
+          document.getElementById(`td-${i}`).setAttribute('opacity', '1');
+          tip.innerHTML = `<span class="text-[#71717A]">${labels[i]}:</span> <strong class="font-mono">${values[i]} / 100</strong>`;
+          tip.classList.remove('hidden');
+          tip.style.left = `${Math.min(Math.max(xPos(i) - 52, 8), w - 130)}px`;
+          tip.style.top = `4px`;
+        });
+        el.addEventListener('mouseleave', () => {
+          document.getElementById(`tg-${i}`).setAttribute('opacity', '0');
+          document.getElementById(`td-${i}`).setAttribute('opacity', '0');
+          tip.classList.add('hidden');
+        });
+      });
+    }
+
+    function viewRepositories() {
+      return `
+        <div class="max-w-[1280px] mx-auto space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+            <div>
+              <h1 class="font-display text-[22px] font-semibold text-[#09090B]">
+                Connected <span class="font-editorial text-[26px] text-[#1B4332]">repositories</span>
+              </h1>
+              <p class="text-[13px] text-[#71717A] mt-0.5">GitHub App repositories monitored on every push and pull request.</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <input id="newRepoName" type="text" placeholder="org/repository-name" class="bg-white border border-[#E4E4E7] rounded-md px-3 py-1.5 font-mono text-[12.5px] focus:outline-none focus:border-[#1B4332]" />
+              <button onclick="connectNewRepo()" class="px-3.5 py-1.5 rounded-md bg-[#1B4332] hover:bg-[#143326] text-white text-[12.5px] font-medium cursor-pointer">
+                Connect repo
+              </button>
+            </div>
+          </div>
+
+          <div class="border border-[#E4E4E7] rounded-lg bg-white overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="border-b border-[#E4E4E7] bg-[#FAFAFA] text-[11.5px] font-medium text-[#52525B]">
+                    <th class="py-2.5 px-5">Repository</th>
+                    <th class="py-2.5 px-4">Head Commit</th>
+                    <th class="py-2.5 px-4">Health</th>
+                    <th class="py-2.5 px-4">Coverage</th>
+                    <th class="py-2.5 px-4">Webhook</th>
+                    <th class="py-2.5 px-5 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-[#E4E4E7] text-[13px] tabular-nums">
+                  ${REPOS.map(r => `
+                    <tr class="hover:bg-[#FAFAFA]">
+                      <td class="py-3.5 px-5">
+                        <div class="font-mono text-[13px] font-medium text-[#09090B]">${r.name}</div>
+                        <div class="text-[12px] text-[#71717A] mt-0.5">${r.lang} · Last scanned ${r.lastScan}</div>
+                      </td>
+                      <td class="py-3.5 px-4 font-mono text-[12px] text-[#52525B]">${r.branch}@${r.sha}</td>
+                      <td class="py-3.5 px-4">
+                        <span class="font-display font-semibold text-[#09090B]">${r.score}</span>
+                        <span class="font-mono text-[11.5px] ml-1 ${r.delta.startsWith('-') ? 'text-[#DC2626]' : 'text-[#1B4332]'}">${r.delta}</span>
+                      </td>
+                      <td class="py-3.5 px-4 font-mono text-[12.5px] text-[#52525B]">${r.coverage}%</td>
+                      <td class="py-3.5 px-4">
+                        <span class="inline-flex items-center gap-1.5 text-[12px] text-[#1B4332]">
+                          <span class="w-1.5 h-1.5 rounded-full bg-[#15803D]"></span>${r.webhook}
+                        </span>
+                      </td>
+                      <td class="py-3.5 px-5 text-right space-x-3 whitespace-nowrap">
+                        <button onclick="selectTab('scanner')" class="text-[12.5px] font-medium text-[#1B4332] hover:underline cursor-pointer">Scan now</button>
+                        <button onclick="selectTab('dashboard')" class="text-[12.5px] text-[#52525B] hover:text-[#09090B] hover:underline cursor-pointer">Metrics</button>
+                      </td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function connectNewRepo() {
+      const inp = document.getElementById('newRepoName');
+      const v = (inp?.value || '').trim().replace(/^.*\//, '');
+      if (!v) return showToast('Enter a repository name');
+      REPOS.unshift({ name: v, lang: 'TypeScript', branch: 'main', sha: '1c88b02', score: 91, delta: '+0', critical: 0, moderate: 0, coverage: 87.0, complexity: 3.1, lastScan: 'Just now', webhook: 'Active' });
+      renderActiveView();
+      showToast(`Connected ${v} via GitHub App`);
+    }
+
+    function viewScanner() {
+      return `
+        <div class="max-w-[920px] mx-auto space-y-5">
+          <div>
+            <h1 class="font-display text-[22px] font-semibold text-[#09090B]">
+              Diagnostic <span class="font-editorial text-[26px] text-[#1B4332]">scanner</span>
+            </h1>
+            <p class="text-[13px] text-[#71717A] mt-0.5">Execute isolated static AST, taint-flow, and secret detection passes against any branch.</p>
+          </div>
+
+          <div class="border border-[#E4E4E7] rounded-lg bg-white p-5 space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label class="block text-[12px] font-medium text-[#52525B] mb-1">Target Repository</label>
+                <select id="scannerRepoInput" class="w-full bg-white border border-[#E4E4E7] rounded-md px-3 py-1.5 font-mono text-[12.5px] focus:outline-none focus:border-[#1B4332]">
+                  ${REPOS.map(r => `<option value="${r.name}" ${r.name === 'skola-api' ? 'selected' : ''}>${r.name}</option>`).join('')}
+                </select>
+              </div>
+              <div>
+                <label class="block text-[12px] font-medium text-[#52525B] mb-1">Branch / Ref</label>
+                <input id="scannerBranchInput" type="text" value="main" class="w-full bg-white border border-[#E4E4E7] rounded-md px-3 py-1.5 font-mono text-[12.5px] focus:outline-none focus:border-[#1B4332]" />
+              </div>
+              <div>
+                <label class="block text-[12px] font-medium text-[#52525B] mb-1">Analysis Profile</label>
+                <select class="w-full bg-white border border-[#E4E4E7] rounded-md px-3 py-1.5 text-[12.5px] focus:outline-none focus:border-[#1B4332]">
+                  <option>Deep Security + AST + SBOM</option>
+                  <option>Fast PR Lint & Secrets</option>
+                  <option>Architecture Coupling Audit</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#E4E4E7]">
+              <div class="flex flex-wrap items-center gap-4 text-[12.5px] text-[#52525B]">
+                <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" checked class="accent-[#1B4332]"> Taint analysis</label>
+                <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" checked class="accent-[#1B4332]"> Secret entropy</label>
+                <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" checked class="accent-[#1B4332]"> Auto-synthesize PR</label>
+              </div>
+              <button onclick="executeDiagnosticScan()" class="inline-flex items-center gap-1.5 bg-[#1B4332] hover:bg-[#143326] text-white text-[12.5px] font-medium px-4 py-1.5 rounded-md cursor-pointer">
+                <i data-lucide="play" class="w-3.5 h-3.5 fill-current"></i>
+                <span>Start diagnostic run</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Terminal Stream Output -->
+          <div class="border border-[#E4E4E7] rounded-lg bg-[#FAFAFA] overflow-hidden">
+            <div class="px-4 py-2.5 border-b border-[#E4E4E7] bg-white flex items-center justify-between">
+              <span class="font-mono text-[12px] font-medium text-[#09090B]">runner@repohealth-worker-04</span>
+              <span id="scannerRunBadge" class="font-mono text-[11.5px] text-[#71717A]">IDLE</span>
+            </div>
+            <pre id="scannerLogOutput" class="p-4 font-mono text-[12px] leading-[1.65] text-[#52525B] min-h-[190px] overflow-x-auto">[15:14:02] Worker ready. Select a repository and click "Start diagnostic run".</pre>
+          </div>
+        </div>
+      `;
+    }
+
+    function executeDiagnosticScan() {
+      if (scanInProgress) return;
+      scanInProgress = true;
+      const repo = document.getElementById('scannerRepoInput')?.value || 'skola-api';
+      const branch = document.getElementById('scannerBranchInput')?.value || 'main';
+      const logEl = document.getElementById('scannerLogOutput');
+      const badgeEl = document.getElementById('scannerRunBadge');
+      if (!logEl || !badgeEl) { scanInProgress = false; return; }
+
+      badgeEl.textContent = 'RUNNING';
+      badgeEl.className = 'font-mono text-[11.5px] font-medium text-[#1B4332]';
+
+      const steps = [
+        `[00.04s] Fetching shallow clone for ${repo}@${branch}...`,
+        `[00.38s] Building TypeScript / Go AST symbol table (412 files indexed)...`,
+        `[00.91s] Running CWE taint-flow queries across HTTP controllers...`,
+        `[01.42s] Auditing 64 direct dependencies against OSV & GitHub Advisory DB...`,
+        `[01.88s] Synthesizing verified patch diff for CWE-89 (confidence: 99.4%)...`,
+        `[02.12s] Completed. 1 critical finding, 1 patch queued in AI Fix Center.`
+      ];
+
+      logEl.textContent = '';
+      let idx = 0;
+      const timer = setInterval(() => {
+        logEl.textContent += (idx > 0 ? '\n' : '') + steps[idx];
+        idx++;
+        if (idx >= steps.length) {
+          clearInterval(timer);
+          scanInProgress = false;
+          badgeEl.textContent = 'COMPLETED (2.12s)';
+          SCAN_LEDGER.unshift({ id: `SCN-${9419 + SCAN_LEDGER.length}`, repo, sha: '9e20a4b', trigger: 'Manual', duration: '2.12s', delta: '+1', findings: '1 crit / 1 mod', time: 'Just now' });
+          showToast(`Diagnostic scan finished for ${repo}`);
+        }
+      }, 320);
+    }
+
+    function viewScanHistory() {
+      return `
+        <div class="max-w-[1280px] mx-auto space-y-5">
+          <div>
+            <h1 class="font-display text-[22px] font-semibold text-[#09090B]">
+              Scan <span class="font-editorial text-[26px] text-[#1B4332]">history</span>
+            </h1>
+            <p class="text-[13px] text-[#71717A] mt-0.5">Complete execution ledger with commit SHAs, latency, and health score deltas.</p>
+          </div>
+
+          <div class="border border-[#E4E4E7] rounded-lg bg-white overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="border-b border-[#E4E4E7] bg-[#FAFAFA] text-[11.5px] font-medium text-[#52525B]">
+                    <th class="py-2.5 px-5">Run ID</th>
+                    <th class="py-2.5 px-4">Repository</th>
+                    <th class="py-2.5 px-4">Commit</th>
+                    <th class="py-2.5 px-4">Trigger</th>
+                    <th class="py-2.5 px-4">Duration</th>
+                    <th class="py-2.5 px-4">Findings</th>
+                    <th class="py-2.5 px-5 text-right">Completed</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-[#E4E4E7] text-[13px] tabular-nums">
+                  ${SCAN_LEDGER.map(s => `
+                    <tr class="hover:bg-[#FAFAFA]">
+                      <td class="py-3 px-5 font-mono text-[12px] text-[#52525B]">${s.id}</td>
+                      <td class="py-3 px-4 font-mono text-[12.5px] font-medium text-[#09090B]">${s.repo}</td>
+                      <td class="py-3 px-4 font-mono text-[12px] text-[#71717A]">${s.sha}</td>
+                      <td class="py-3 px-4 text-[#52525B]">${s.trigger}</td>
+                      <td class="py-3 px-4 font-mono text-[12px] text-[#52525B]">${s.duration}</td>
+                      <td class="py-3 px-4 font-mono text-[12px] text-[#09090B]">${s.findings}</td>
+                      <td class="py-3 px-5 text-right text-[#71717A]">${s.time}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // DOMAIN 2: AI DOCTOR & FIXES (AI Diagnosis, AI Fix Center, AI Assistant)
+    // =========================================================================
+    function viewAiDiagnosis() {
+      return `
+        <div class="max-w-[1160px] mx-auto space-y-5">
+          <div>
+            <h1 class="font-display text-[22px] font-semibold text-[#09090B]">
+              Root-cause <span class="font-editorial text-[26px] text-[#1B4332]">diagnosis</span>
+            </h1>
+            <p class="text-[13px] text-[#71717A] mt-0.5">Call-graph taint traces and architectural impact reasoning generated by RepoHealth Engine.</p>
+          </div>
+
+          <div class="space-y-4">
+            ${ISSUES.map(iss => {
+              const dot = iss.severity === 'Critical' ? 'bg-[#DC2626]' : 'bg-[#D97706]';
+              return `
+                <div class="border border-[#E4E4E7] rounded-lg bg-white p-5 space-y-3">
+                  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#09090B] bg-[#FAFAFA] border border-[#E4E4E7] px-2 py-0.5 rounded">
+                        <span class="w-1.5 h-1.5 rounded-full ${dot}"></span>${iss.severity}
+                      </span>
+                      <span class="font-mono text-[12px] font-medium text-[#1B4332]">${iss.cwe}</span>
+                      <span class="font-mono text-[12px] text-[#52525B]">${iss.repo}</span>
+                      <span class="font-mono text-[11.5px] text-[#71717A]">Confidence ${iss.confidence}</span>
+                    </div>
+                    <button onclick="openPatchDrawer('${iss.id}')" class="text-[12.5px] font-medium text-[#1B4332] hover:underline cursor-pointer self-start sm:self-auto">
+                      Inspect patch diff →
+                    </button>
+                  </div>
+
+                  <h3 class="font-display text-[15px] font-semibold text-[#09090B]">${iss.title}</h3>
+                  <p class="text-[13px] text-[#52525B] leading-relaxed">${iss.diagnosis}</p>
+
+                  <div class="pt-2 border-t border-[#F4F4F5] flex flex-wrap items-center gap-2 font-mono text-[11.5px] text-[#71717A]">
+                    <span class="text-[#09090B] font-medium">Trace:</span>
+                    <span>${iss.callPath}</span>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function viewAiFixCenter() {
+      const activeIssue = ISSUES.find(i => i.id === selectedWorkbenchIssueId) || ISSUES[0];
+
+      return `
+        <div class="max-w-[1280px] mx-auto space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+            <div>
+              <h1 class="font-display text-[22px] font-semibold text-[#09090B]">
+                Automated <span class="font-editorial text-[26px] text-[#1B4332]">remediation</span> workbench
+              </h1>
+              <p class="text-[13px] text-[#71717A] mt-0.5">Verify synthesized unified diffs and open clean pull requests directly on GitHub.</p>
+            </div>
+            <button onclick="batchCreateAllPrs()" class="px-3.5 py-1.5 rounded-md border border-[#E4E4E7] bg-white hover:bg-[#FAFAFA] text-[12.5px] font-medium text-[#09090B] cursor-pointer">
+              Batch create all remaining PRs
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 border border-[#E4E4E7] rounded-lg bg-white overflow-hidden">
+            <!-- Left 4 Cols: Patch Selector List -->
+            <div class="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-[#E4E4E7] divide-y divide-[#E4E4E7]">
+              ${ISSUES.map(iss => {
+                const isSelected = iss.id === activeIssue.id;
+                const dot = iss.severity === 'Critical' ? 'bg-[#DC2626]' : 'bg-[#D97706]';
+                return `
+                  <button onclick="selectWorkbenchIssue('${iss.id}')" class="w-full text-left p-4 transition-colors cursor-pointer ${isSelected ? 'bg-[#FAFAFA]' : 'hover:bg-[#FAFAFA]/60'}">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="inline-flex items-center gap-1.5 font-mono text-[11.5px] font-medium text-[#52525B]">
+                        <span class="w-1.5 h-1.5 rounded-full ${dot}"></span>${iss.repo} · ${iss.cwe}
+                      </span>
+                      ${iss.prCreated ? `<span class="font-mono text-[11px] text-[#1B4332]">PR ${iss.prNumber}</span>` : ''}
+                    </div>
+                    <div class="mt-1.5 text-[13px] font-medium text-[#09090B] line-clamp-2">${iss.title}</div>
+                    <div class="mt-1 font-mono text-[11px] text-[#71717A] truncate">${iss.file}</div>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+
+            <!-- Right 8 Cols: Unified Diff Viewer & PR Action -->
+            <div class="lg:col-span-8 flex flex-col justify-between">
+              <div class="p-5 space-y-4">
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <div class="font-mono text-[12px] text-[#71717A]">${activeIssue.repo} / ${activeIssue.file}</div>
+                    <h3 class="font-display text-[16px] font-semibold text-[#09090B] mt-1">${activeIssue.title}</h3>
+                  </div>
+                  ${activeIssue.prCreated
+                    ? `<span class="font-mono text-[12px] text-[#1B4332] bg-[#ECFDF5] border border-[#A7F3D0] px-3 py-1.5 rounded-md">Pull Request ${activeIssue.prNumber} Open</span>`
+                    : `<button onclick="createPrForIssue('${activeIssue.id}')" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-[#1B4332] hover:bg-[#143326] text-white text-[12.5px] font-medium cursor-pointer">
+                        <i data-lucide="git-pull-request" class="w-3.5 h-3.5"></i>
+                        <span>Create Pull Request (${activeIssue.prNumber})</span>
+                       </button>`
+                  }
+                </div>
+
+                <p class="text-[13px] text-[#52525B] leading-relaxed">${activeIssue.diagnosis}</p>
+
+                <div class="border border-[#E4E4E7] rounded-md overflow-hidden bg-[#FAFAFA]">
+                  <div class="px-3.5 py-2 border-b border-[#E4E4E7] flex items-center justify-between font-mono text-[11.5px] text-[#71717A]">
+                    <span>${activeIssue.file}</span>
+                    <span>Unified Diff · Verified against test suite</span>
+                  </div>
+                  <div class="py-2 overflow-x-auto font-mono text-[12px] leading-[1.65]">
+                    ${renderDiffHtml(activeIssue.diff)}
+                  </div>
+                </div>
+              </div>
+
+              <div class="px-5 py-3 border-t border-[#E4E4E7] bg-[#FAFAFA] flex items-center justify-between text-[12px] text-[#71717A]">
+                <span>Branch: <span class="font-mono text-[#09090B]">fix/${activeIssue.cwe.toLowerCase()}-${activeIssue.id}</span></span>
+                <span>CI Check: <span class="text-[#1B4332] font-medium">Passed (14/14 specs)</span></span>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function selectWorkbenchIssue(id) {
+      selectedWorkbenchIssueId = id;
+      renderActiveView();
+    }
+
+    function createPrForIssue(id) {
+      const iss = ISSUES.find(i => i.id === id);
+      if (iss) {
+        iss.prCreated = true;
+        renderActiveView();
+        showToast(`Opened Pull Request ${iss.prNumber} on ${iss.repo}`);
+      }
+    }
+
+    function batchCreateAllPrs() {
+      let count = 0;
+      ISSUES.forEach(i => { if (!i.prCreated) { i.prCreated = true; count++; } });
+      renderActiveView();
+      showToast(count > 0 ? `Opened ${count} pull requests across repositories` : 'All pull requests are already open');
+    }
+
+    function viewAiAssistant() {
+      return `
+        <div class="max-w-[880px] mx-auto space-y-5">
+          <div>
+            <h1 class="font-display text-[22px] font-semibold text-[#09090B]">
+              Codebase <span class="font-editorial text-[26px] text-[#1B4332]">copilot</span>
+            </h1>
+            <p class="text-[13px] text-[#71717A] mt-0.5">Grounded in AST symbol indexes and live vulnerability telemetry across your workspace.</p>
+          </div>
+
+          <div class="border border-[#E4E4E7] rounded-lg bg-[#FAFAFA] p-4 space-y-3 min-h-[300px] max-h-[420px] overflow-y-auto">
+            ${ASSISTANT_MESSAGES.map(m => `
+              <div class="bg-white border border-[#E4E4E7] rounded-md p-3.5 space-y-1">
+                <div class="font-mono text-[11px] font-medium ${m.role === 'user' ? 'text-[#52525B]' : 'text-[#1B4332]'}">
+                  ${m.role === 'user' ? 'ENGINEER' : 'REPOHEALTH INTELLIGENCE'}
+                </div>
+                <div class="text-[13px] text-[#09090B] leading-relaxed">${m.text}</div>
+              </div>
+            `).join('')}
+          </div>
+
+          <div class="space-y-2.5">
+            <div class="flex flex-wrap gap-2">
+              <button onclick="askCopilot('Trace the CWE-89 SQL injection path in skola-api')" class="px-2.5 py-1 rounded border border-[#E4E4E7] bg-white hover:bg-[#FAFAFA] text-[12px] text-[#52525B] cursor-pointer">
+                Trace CWE-89 in skola-api
+              </button>
+              <button onclick="askCopilot('Which repository has the highest cyclomatic complexity?')" class="px-2.5 py-1 rounded border border-[#E4E4E7] bg-white hover:bg-[#FAFAFA] text-[12px] text-[#52525B] cursor-pointer">
+                Highest cyclomatic complexity?
+              </button>
+              <button onclick="askCopilot('Summarize open CVEs requiring immediate patching')" class="px-2.5 py-1 rounded border border-[#E4E4E7] bg-white hover:bg-[#FAFAFA] text-[12px] text-[#52525B] cursor-pointer">
+                Summarize open CVEs
+              </button>
+            </div>
+
+            <form onsubmit="submitCopilotForm(event)" class="flex gap-2">
+              <input id="copilotInput" type="text" placeholder="Ask about any file, symbol, CWE, or dependency..." class="flex-1 bg-white border border-[#E4E4E7] rounded-md px-3.5 py-2 text-[13px] focus:outline-none focus:border-[#1B4332]" />
+              <button type="submit" class="px-4 py-2 rounded-md bg-[#1B4332] hover:bg-[#143326] text-white text-[12.5px] font-medium cursor-pointer">
+                Send
+              </button>
+            </form>
+          </div>
+        </div>
+      `;
+    }
+
+    function askCopilot(prompt) {
+      ASSISTANT_MESSAGES.push({ role: 'user', text: prompt });
+      let reply = 'Across your 4 repositories, the composite health index stands at <strong>88 / 100</strong>. Two critical security fixes (<span class="font-mono text-[12px]">PR #314</span> in <span class="font-mono text-[12px]">skola-api</span> and <span class="font-mono text-[12px]">PR #188</span> in <span class="font-mono text-[12px]">quiznova-web</span>) are verified and ready to merge.';
+      if (prompt.includes('CWE-89')) {
+        reply = 'In <span class="font-mono text-[12px]">skola-api/src/modules/transcripts/query.ts:118</span>, <span class="font-mono text-[12px]">req.query.sortField</span> flows unvalidated into a template literal <span class="font-mono text-[12px]">ORDER BY ${sortField}</span>. Mapping allowed keys (<span class="font-mono text-[12px]">created</span>, <span class="font-mono text-[12px]">gpa</span>, <span class="font-mono text-[12px]">term</span>) to static column strings resolves CWE-89 cleanly.';
+      } else if (prompt.includes('complexity')) {
+        reply = '<span class="font-mono text-[12px]">skola-api</span> currently has the highest average cyclomatic complexity at <span class="font-mono text-[12px]">6.8</span> (concentrated in <span class="font-mono text-[12px]">grading/computeWeightedGpa.ts</span>), compared to <span class="font-mono text-[12px]">2.9</span> in <span class="font-mono text-[12px]">sqi-portal-ui</span>.';
+      }
+      ASSISTANT_MESSAGES.push({ role: 'assistant', text: reply });
+      renderActiveView();
+    }
+
+    function submitCopilotForm(e) {
+      e.preventDefault();
+      const inp = document.getElementById('copilotInput');
+      const val = (inp?.value || '').trim();
+      if (val) askCopilot(val);
+    }
+
+    // =========================================================================
+    // DOMAIN 3: INTELLIGENCE (Security Center, Code Quality, Dependencies, Architecture)
+    // =========================================================================
+    function viewSecurityCenter() {
+      return `
+        <div class="max-w-[1280px] mx-auto space-y-5">
+          <div>
+            <h1 class="font-display text-[22px] font-semibold text-[#09090B]">
+              Security <span class="font-editorial text-[26px] text-[#1B4332]">posture</span> & CWE matrix
+            </h1>
+            <p class="text-[13px] text-[#71717A] mt-0.5">OWASP Top 10 coverage, secret scanning, and active vulnerability remediation.</p>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 border border-[#E4E4E7] rounded-lg bg-white divide-y sm:divide-y-0 sm:divide-x divide-[#E4E4E7]">
+            <div class="p-4 sm:p-5">
+              <div class="text-[12.5px] text-[#52525B]">Critical Advisories</div>
+              <div class="mt-1.5 font-display text-[24px] font-semibold text-[#DC2626] tabular-nums">2</div>
+              <div class="mt-1 text-[12px] text-[#71717A]">CWE-89 (skola-api), CWE-347 (quiznova-web)</div>
+            </div>
+            <div class="p-4 sm:p-5">
+              <div class="text-[12.5px] text-[#52525B]">Secret Leak Prevention</div>
+              <div class="mt-1.5 font-display text-[24px] font-semibold text-[#1B4332] tabular-nums">100%</div>
+              <div class="mt-1 text-[12px] text-[#71717A]">0 exposed API keys across 1,482 commits</div>
+            </div>
+            <div class="p-4 sm:p-5">
+              <div class="text-[12.5px] text-[#52525B]">OWASP Rule Compliance</div>
+              <div class="mt-1.5 font-display text-[24px] font-semibold text-[#09090B] tabular-nums">94.6%</div>
+              <div class="mt-1 text-[12px] text-[#71717A]">142 / 150 active AST security policies passing</div>
+            </div>
+          </div>
+
+          ${viewAiDiagnosis()}
+        </div>
+      `;
+    }
+
+    function viewCodeQuality() {
+      return `
+        <div class="max-w-[1280px] mx-auto space-y-5">
+          <div>
+            <h1 class="font-display text-[22px] font-semibold text-[#09090B]">
+              Code <span class="font-editorial text-[26px] text-[#1B4332]">quality</span> & maintainability
+            </h1>
+            <p class="text-[13px] text-[#71717A] mt-0.5">Test coverage, cyclomatic complexity, and duplicated block density per repository.</p>
+          </div>
+
+          <div class="border border-[#E4E4E7] rounded-lg bg-white overflow-hidden">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="border-b border-[#E4E4E7] bg-[#FAFAFA] text-[11.5px] font-medium text-[#52525B]">
+                  <th class="py-2.5 px-5">Repository</th>
+                  <th class="py-2.5 px-4">Line Coverage</th>
+                  <th class="py-2.5 px-4">Avg Complexity</th>
+                  <th class="py-2.5 px-4">Duplication</th>
+                  <th class="py-2.5 px-5 text-right">Maintainability</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-[#E4E4E7] text-[13px] tabular-nums">
+                ${REPOS.map((r, idx) => `
+                  <tr class="hover:bg-[#FAFAFA]">
+                    <td class="py-3.5 px-5 font-mono font-medium text-[#09090B]">${r.name}</td>
+                    <td class="py-3.5 px-4 font-mono text-[12.5px]">${r.coverage}%</td>
+                    <td class="py-3.5 px-4 font-mono text-[12.5px] text-[#52525B]">${r.complexity}</td>
+                    <td class="py-3.5 px-4 font-mono text-[12.5px] text-[#52525B]">${(1.1 + idx * 0.45).toFixed(1)}%</td>
+                    <td class="py-3.5 px-5 text-right font-mono text-[12px] font-medium text-[#1B4332]">Grade A</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function viewDependencies() {
+      return `
+        <div class="max-w-[1280px] mx-auto space-y-5">
+          <div>
+            <h1 class="font-display text-[22px] font-semibold text-[#09090B]">
+              Dependency <span class="font-editorial text-[26px] text-[#1B4332]">inventory</span> (SBOM)
+            </h1>
+            <p class="text-[13px] text-[#71717A] mt-0.5">Direct & transitive package advisories with verified non-breaking version bumps.</p>
+          </div>
+
+          <div class="border border-[#E4E4E7] rounded-lg bg-white overflow-hidden">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="border-b border-[#E4E4E7] bg-[#FAFAFA] text-[11.5px] font-medium text-[#52525B]">
+                  <th class="py-2.5 px-5">Package</th>
+                  <th class="py-2.5 px-4">Repository</th>
+                  <th class="py-2.5 px-4">Version</th>
+                  <th class="py-2.5 px-4">License</th>
+                  <th class="py-2.5 px-4">Advisory</th>
+                  <th class="py-2.5 px-5 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-[#E4E4E7] text-[13px] tabular-nums">
+                ${PACKAGES.map((p, idx) => `
+                  <tr class="hover:bg-[#FAFAFA]">
+                    <td class="py-3.5 px-5 font-mono font-medium text-[#09090B]">${p.name}</td>
+                    <td class="py-3.5 px-4 font-mono text-[12px] text-[#52525B]">${p.repo}</td>
+                    <td class="py-3.5 px-4 font-mono text-[12px]"><span class="text-[#71717A]">${p.current}</span> → <span class="text-[#09090B] font-medium">${p.target}</span></td>
+                    <td class="py-3.5 px-4 font-mono text-[12px] text-[#52525B]">${p.license}</td>
+                    <td class="py-3.5 px-4 text-[12.5px] ${p.advisory.includes('CVE') ? 'text-[#DC2626] font-medium' : 'text-[#71717A]'}">${p.advisory}</td>
+                    <td class="py-3.5 px-5 text-right">
+                      ${p.fixed
+                        ? `<span class="font-mono text-[12px] text-[#1B4332]">PR queued</span>`
+                        : `<button onclick="bumpPackage(${idx})" class="text-[12.5px] font-medium text-[#1B4332] hover:underline cursor-pointer">Bump to ${p.target}</button>`
+                      }
+                    </td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function bumpPackage(idx) {
+      PACKAGES[idx].fixed = true;
+      renderActiveView();
+      showToast(`Created version bump PR for ${PACKAGES[idx].name}@${PACKAGES[idx].target}`);
+    }
+
+    function viewArchitecture() {
+      return `
+        <div class="max-w-[1280px] mx-auto space-y-5">
+          <div>
+            <h1 class="font-display text-[22px] font-semibold text-[#09090B]">
+              Service <span class="font-editorial text-[26px] text-[#1B4332]">topology</span> & boundaries
+            </h1>
+            <p class="text-[13px] text-[#71717A] mt-0.5">Detected cross-repository API contracts, event queues, and coupling metrics (0 circular dependencies).</p>
+          </div>
+
+          <div class="border border-[#E4E4E7] rounded-lg bg-[#FAFAFA] p-6 overflow-x-auto">
+            <svg viewBox="0 0 820 230" class="w-full min-w-[640px] h-auto">
+              <!-- Connecting Edges -->
+              <line x1="210" y1="65" x2="330" y2="115" stroke="#D4D4D8" stroke-width="1.5"/>
+              <line x1="210" y1="165" x2="330" y2="115" stroke="#D4D4D8" stroke-width="1.5"/>
+              <line x1="490" y1="115" x2="610" y2="115" stroke="#1B4332" stroke-width="1.5"/>
+              <text x="262" y="82" fill="#71717A" font-size="10.5" font-family="JetBrains Mono, monospace">REST / JSON</text>
+              <text x="522" y="106" fill="#1B4332" font-size="10.5" font-family="JetBrains Mono, monospace">AST Events</text>
+
+              <!-- Node 1 -->
+              <rect x="20" y="30" width="190" height="68" rx="6" fill="#FFFFFF" stroke="#E4E4E7"/>
+              <text x="34" y="55" fill="#09090B" font-size="12.5" font-weight="600" font-family="JetBrains Mono, monospace">sqi-portal-ui</text>
+              <text x="34" y="75" fill="#71717A" font-size="11" font-family="Inter, sans-serif">Client Edge · Coupling: 0.14</text>
+
+              <!-- Node 2 -->
+              <rect x="20" y="132" width="190" height="68" rx="6" fill="#FFFFFF" stroke="#E4E4E7"/>
+              <text x="34" y="157" fill="#09090B" font-size="12.5" font-weight="600" font-family="JetBrains Mono, monospace">quiznova-web</text>
+              <text x="34" y="177" fill="#71717A" font-size="11" font-family="Inter, sans-serif">Next.js SSR · Coupling: 0.18</text>
+
+              <!-- Node 3 (Center) -->
+              <rect x="330" y="80" width="160" height="70" rx="6" fill="#FFFFFF" stroke="#1B4332" stroke-width="1.5"/>
+              <text x="344" y="106" fill="#09090B" font-size="12.5" font-weight="600" font-family="JetBrains Mono, monospace">skola-api</text>
+              <text x="344" y="126" fill="#1B4332" font-size="11" font-family="Inter, sans-serif">Core Domain API</text>
+
+              <!-- Node 4 (Right) -->
+              <rect x="610" y="80" width="190" height="70" rx="6" fill="#FFFFFF" stroke="#E4E4E7"/>
+              <text x="624" y="106" fill="#09090B" font-size="12.5" font-weight="600" font-family="JetBrains Mono, monospace">repohealth-core</text>
+              <text x="624" y="126" fill="#71717A" font-size="11" font-family="Inter, sans-serif">Static Analysis Engine</text>
+            </svg>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // DOMAIN 4: REPORTING & OPS (Analytics, Reports, Notifications)
+    // =========================================================================
+    function viewAnalytics() {
+      return `
+        <div class="max-w-[1280px] mx-auto space-y-5">
+          <div>
+            <h1 class="font-display text-[22px] font-semibold text-[#09090B]">
+              Remediation <span class="font-editorial text-[26px] text-[#1B4332]">velocity</span> & analytics
+            </h1>
+            <p class="text-[13px] text-[#71717A] mt-0.5">Engineering throughput, automated PR acceptance rate, and technical debt burn-down.</p>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 border border-[#E4E4E7] rounded-lg bg-white divide-y sm:divide-y-0 sm:divide-x divide-[#E4E4E7]">
+            <div class="p-5">
+              <div class="text-[12.5px] text-[#52525B]">AI Patch Acceptance Rate</div>
+              <div class="mt-1.5 font-display text-[26px] font-semibold text-[#09090B] tabular-nums">91.4%</div>
+              <div class="mt-1 text-[12px] text-[#71717A]">32 of 35 generated PRs merged without edits</div>
+            </div>
+            <div class="p-5">
+              <div class="text-[12.5px] text-[#52525B]">Vulnerability Burn-down (30d)</div>
+              <div class="mt-1.5 font-display text-[26px] font-semibold text-[#1B4332] tabular-nums">-68%</div>
+              <div class="mt-1 text-[12px] text-[#71717A]">Reduced from 22 open issues to 7</div>
+            </div>
+            <div class="p-5">
+              <div class="text-[12.5px] text-[#52525B]">Engineering Hours Saved</div>
+              <div class="mt-1.5 font-display text-[26px] font-semibold text-[#09090B] tabular-nums">46.5 hrs</div>
+              <div class="mt-1 text-[12px] text-[#71717A]">Estimated manual triage & patch time avoided</div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function viewReports() {
+      const items = [
+        { name: 'SOC2 Type II Continuous Security & AST Audit', date: 'Dec 14, 2026', format: 'PDF / JSON' },
+        { name: 'Executive Engineering Health Posture — Q4 2026', date: 'Dec 10, 2026', format: 'PDF' },
+        { name: 'Full CycloneDX Software Bill of Materials (4 Repositories)', date: 'Dec 14, 2026', format: 'JSON / CSV' }
+      ];
+      return `
+        <div class="max-w-[960px] mx-auto space-y-5">
+          <div>
+            <h1 class="font-display text-[22px] font-semibold text-[#09090B]">
+              Compliance & audit <span class="font-editorial text-[26px] text-[#1B4332]">reports</span>
+            </h1>
+            <p class="text-[13px] text-[#71717A] mt-0.5">Cryptographically signed posture snapshots ready for security reviews.</p>
+          </div>
+          <div class="border border-[#E4E4E7] rounded-lg bg-white divide-y divide-[#E4E4E7]">
+            ${items.map(r => `
+              <div class="p-4 sm:px-5 flex items-center justify-between gap-4">
+                <div>
+                  <div class="text-[13.5px] font-medium text-[#09090B]">${r.name}</div>
+                  <div class="font-mono text-[11.5px] text-[#71717A] mt-0.5">Generated ${r.date} · ${r.format}</div>
+                </div>
+                <button onclick="showToast('Exported ${r.name}')" class="px-3 py-1.5 rounded-md border border-[#E4E4E7] hover:bg-[#FAFAFA] text-[12.5px] font-medium text-[#09090B] cursor-pointer">
+                  Export
+                </button>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function viewNotifications() {
+      const unread = NOTIFICATIONS.filter(n => n.unread).length;
+      return `
+        <div class="max-w-[960px] mx-auto space-y-5">
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <h1 class="font-display text-[22px] font-semibold text-[#09090B]">
+                Triage <span class="font-editorial text-[26px] text-[#1B4332]">inbox</span>
+              </h1>
+              <p class="text-[13px] text-[#71717A] mt-0.5">${unread} unread engineering notifications across your workspace.</p>
+            </div>
+            <button onclick="markAllNotificationsRead()" class="px-3 py-1.5 rounded-md border border-[#E4E4E7] bg-white hover:bg-[#FAFAFA] text-[12.5px] font-medium text-[#09090B] cursor-pointer">
+              Mark all read
+            </button>
+          </div>
+
+          <div class="border border-[#E4E4E7] rounded-lg bg-white divide-y divide-[#E4E4E7]">
+            ${NOTIFICATIONS.map(n => {
+              const dot = n.sev === 'Critical' ? 'bg-[#DC2626]' : n.sev === 'Moderate' || n.sev === 'Warning' ? 'bg-[#D97706]' : 'bg-[#15803D]';
+              return `
+                <div onclick="toggleNotifRead(${n.id})" class="p-4 sm:px-5 flex items-center justify-between gap-4 hover:bg-[#FAFAFA] cursor-pointer">
+                  <div class="flex items-start gap-3 min-w-0">
+                    <span class="w-1.5 h-1.5 rounded-full mt-2 shrink-0 ${n.unread ? dot : 'bg-[#D4D4D8]'}"></span>
+                    <div class="min-w-0">
+                      <div class="text-[13px] ${n.unread ? 'font-medium text-[#09090B]' : 'text-[#52525B]'} truncate">${n.title}</div>
+                      <div class="font-mono text-[11.5px] text-[#71717A] mt-0.5">${n.meta}</div>
+                    </div>
+                  </div>
+                  ${n.issueId ? `<button onclick="event.stopPropagation(); openPatchDrawer('${n.issueId}')" class="text-[12px] font-medium text-[#1B4332] hover:underline shrink-0 cursor-pointer">Review →</button>` : ''}
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function toggleNotifRead(id) {
+      const item = NOTIFICATIONS.find(n => n.id === id);
+      if (item) { item.unread = !item.unread; renderDomainNav(); renderSubTabBar(); renderActiveView(); }
+    }
+
+    function markAllNotificationsRead() {
+      NOTIFICATIONS.forEach(n => n.unread = false);
+      renderDomainNav(); renderSubTabBar(); renderActiveView();
+      showToast('All 10 notifications marked as read');
+    }
+
+    // =========================================================================
+    // DOMAIN 5: WORKSPACE (AI Model Settings, General Settings, Team Management)
+    // =========================================================================
+    function viewAiModelSettings() {
+      return `
+        <div class="max-w-[840px] mx-auto space-y-5">
+          <div>
+            <h1 class="font-display text-[22px] font-semibold text-[#09090B]">
+              AI model <span class="font-editorial text-[26px] text-[#1B4332]">routing</span> & guardrails
+            </h1>
+            <p class="text-[13px] text-[#71717A] mt-0.5">Configure model tiering, context redaction, and automated pull request thresholds.</p>
+          </div>
+
+          <div class="border border-[#E4E4E7] rounded-lg bg-white divide-y divide-[#E4E4E7]">
+            <div class="p-4 sm:p-5 flex items-center justify-between gap-4">
+              <div>
+                <div class="text-[13.5px] font-medium text-[#09090B]">Deep Root-Cause & Patch Synthesis Model</div>
+                <div class="text-[12px] text-[#71717A] mt-0.5">Used for CWE taint verification and multi-file unified diff generation</div>
+              </div>
+              <select class="bg-white border border-[#E4E4E7] rounded-md px-3 py-1.5 font-mono text-[12px]">
+                <option>gemini-2.5-pro (Recommended)</option>
+                <option>claude-3-7-sonnet</option>
+              </select>
+            </div>
+            <div class="p-4 sm:p-5 flex items-center justify-between gap-4">
+              <div>
+                <div class="text-[13.5px] font-medium text-[#09090B]">Fast PR Triage & Lint Classifier</div>
+                <div class="text-[12px] text-[#71717A] mt-0.5">Low-latency model for commit webhook pre-screening</div>
+              </div>
+              <select class="bg-white border border-[#E4E4E7] rounded-md px-3 py-1.5 font-mono text-[12px]">
+                <option>gemini-2.5-flash-lite</option>
+                <option>gemini-2.5-flash</option>
+              </select>
+            </div>
+            <div class="p-4 sm:p-5 flex items-center justify-between gap-4">
+              <div>
+                <div class="text-[13.5px] font-medium text-[#09090B]">PII & Secret Redaction Before Inference</div>
+                <div class="text-[12px] text-[#71717A] mt-0.5">Strip .env values, PEM blocks, and high-entropy tokens prior to LLM context</div>
+              </div>
+              <span class="font-mono text-[12px] font-medium text-[#1B4332] bg-[#ECFDF5] border border-[#A7F3D0] px-2.5 py-0.5 rounded">Enforced</span>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function viewGeneralSettings() {
+      return `
+        <div class="max-w-[840px] mx-auto space-y-5">
+          <div>
+            <h1 class="font-display text-[22px] font-semibold text-[#09090B]">
+              Workspace <span class="font-editorial text-[26px] text-[#1B4332]">settings</span>
+            </h1>
+            <p class="text-[13px] text-[#71717A] mt-0.5">GitHub App integration, merge status checks, and scan scheduling.</p>
+          </div>
+          <div class="border border-[#E4E4E7] rounded-lg bg-white divide-y divide-[#E4E4E7]">
+            <div class="p-4 sm:p-5 flex items-center justify-between">
+              <div>
+                <div class="text-[13.5px] font-medium text-[#09090B]">Block PR Merge on Critical CWE</div>
+                <div class="text-[12px] text-[#71717A] mt-0.5">Report failing GitHub Commit Status when confidence ≥ 95%</div>
+              </div>
+              <input type="checkbox" checked onchange="showToast('Updated merge gate policy')" class="accent-[#1B4332] w-4 h-4 cursor-pointer">
+            </div>
+            <div class="p-4 sm:p-5 flex items-center justify-between">
+              <div>
+                <div class="text-[13.5px] font-medium text-[#09090B]">Daily Full-Repository Audit</div>
+                <div class="text-[12px] text-[#71717A] mt-0.5">Scheduled baseline scan at 09:00 WAT across all 4 repositories</div>
+              </div>
+              <input type="checkbox" checked onchange="showToast('Updated schedule')" class="accent-[#1B4332] w-4 h-4 cursor-pointer">
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function viewTeamManagement() {
+      const members = [
+        { name: 'Olasunkanmi Obasola', email: 'olasunkanmiobasola118@gmail.com', role: 'Owner', status: 'Active' },
+        { name: 'Amina Yusuf', email: 'amina.yusuf@repohealth.dev', role: 'Security Lead', status: 'Active' },
+        { name: 'Tunde Adeyemi', email: 'tunde@repohealth.dev', role: 'Maintainer', status: 'Active' }
+      ];
+      return `
+        <div class="max-w-[920px] mx-auto space-y-5">
+          <div class="flex items-center justify-between">
+            <div>
+              <h1 class="font-display text-[22px] font-semibold text-[#09090B]">
+                Team <span class="font-editorial text-[26px] text-[#1B4332]">access</span> & roles
+              </h1>
+              <p class="text-[13px] text-[#71717A] mt-0.5">Workspace members permitted to approve AI pull requests and modify policies.</p>
+            </div>
+            <button onclick="showToast('Invite link copied to clipboard')" class="px-3.5 py-1.5 rounded-md bg-[#1B4332] hover:bg-[#143326] text-white text-[12.5px] font-medium cursor-pointer">
+              Invite member
+            </button>
+          </div>
+          <div class="border border-[#E4E4E7] rounded-lg bg-white divide-y divide-[#E4E4E7]">
+            ${members.map(m => `
+              <div class="p-4 sm:px-5 flex items-center justify-between gap-4">
+                <div>
+                  <div class="text-[13.5px] font-medium text-[#09090B]">${m.name}</div>
+                  <div class="font-mono text-[12px] text-[#71717A]">${m.email}</div>
+                </div>
+                <span class="font-mono text-[11.5px] text-[#1B4332] bg-[#ECFDF5] border border-[#A7F3D0] px-2.5 py-0.5 rounded">${m.role}</span>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // DOMAIN 6: FLAGSHIP ADMIN METRICS (System Telemetry, Token Economics, Audit & Quotas)
+    // =========================================================================
+    function viewAdminTelemetry() {
+      const m = ADMIN_DATA[adminTimeframe];
+      return `
+        <div class="max-w-[1280px] mx-auto space-y-6">
+          <!-- Editorial Header + Timeframe Switcher -->
+          <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+            <div>
+              <h1 class="font-display text-[22px] font-semibold text-[#09090B]">
+                Platform <span class="font-editorial text-[26px] text-[#1B4332]">telemetry</span> & operational health
+              </h1>
+              <p class="text-[13px] text-[#71717A] mt-0.5">Worker throughput, p50/p95 scan latency, and distributed infrastructure status.</p>
+            </div>
+            <div class="inline-flex border border-[#E4E4E7] rounded-md p-0.5 bg-[#FAFAFA] font-mono text-[12px]">
+              ${['24h', '7d', '30d', '90d'].map(tf => `
+                <button onclick="setAdminTimeframe('${tf}')" class="px-2.5 py-1 rounded cursor-pointer ${adminTimeframe === tf ? 'bg-white text-[#09090B] font-medium border border-[#E4E4E7]' : 'text-[#52525B] hover:text-[#09090B] border border-transparent'}">
+                  ${tf}
+                </button>
+              `).join('')}
+            </div>
+          </div>
+
+          <!-- 4 Executive Telemetry KPI Cells -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 border border-[#E4E4E7] rounded-lg bg-white divide-y sm:divide-y-0 sm:divide-x divide-[#E4E4E7]">
+            <div class="p-4 sm:p-5">
+              <div class="text-[12.5px] font-medium text-[#52525B]">Scans Executed (${adminTimeframe})</div>
+              <div class="mt-2 font-display text-[26px] font-semibold text-[#09090B] tabular-nums">${m.scans}</div>
+              <div class="mt-1 text-[12px] text-[#1B4332] font-mono">99.94% completion rate</div>
+            </div>
+            <div class="p-4 sm:p-5">
+              <div class="text-[12.5px] font-medium text-[#52525B]">Scan Latency (p50 / p95)</div>
+              <div class="mt-2 font-mono text-[22px] font-medium text-[#09090B] tabular-nums">${m.p50} <span class="text-[#71717A] text-[15px]">/ ${m.p95}</span></div>
+              <div class="mt-1 text-[12px] text-[#71717A]">Target SLA: &lt; 5.00s p95</div>
+            </div>
+            <div class="p-4 sm:p-5">
+              <div class="text-[12.5px] font-medium text-[#52525B]">LLM Token Spend (${adminTimeframe})</div>
+              <div class="mt-2 font-mono text-[22px] font-medium text-[#09090B] tabular-nums">${m.tokens} <span class="text-[#1B4332] text-[15px]">(${m.cost})</span></div>
+              <div class="mt-1 text-[12px] text-[#71717A]">74.2% AST prompt cache hit rate</div>
+            </div>
+            <div class="p-4 sm:p-5">
+              <div class="text-[12.5px] font-medium text-[#52525B]">Active Workspaces</div>
+              <div class="mt-2 font-display text-[26px] font-semibold text-[#09090B] tabular-nums">${m.workspaces}</div>
+              <div class="mt-1 text-[12px] text-[#71717A]">48 connected repositories</div>
+            </div>
+          </div>
+
+          <!-- Dual-Axis Throughput & Latency Chart + Service Status Matrix -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <section class="lg:col-span-8 border border-[#E4E4E7] rounded-lg bg-white p-5">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                <div>
+                  <h2 class="font-display text-[14.5px] font-semibold text-[#09090B]">Scan Throughput & p95 Latency</h2>
+                  <p class="text-[12px] text-[#71717A]">Completed AST jobs (bars) vs p95 execution seconds (line)</p>
+                </div>
+                <div class="flex items-center gap-4 text-[11.5px] text-[#52525B]">
+                  <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 bg-[#E4E4E7] inline-block rounded-xs"></span>Throughput</span>
+                  <span class="inline-flex items-center gap-1.5"><span class="w-3 h-0.5 bg-[#1B4332] inline-block"></span>p95 Latency (s)</span>
+                </div>
+              </div>
+              <div id="adminChartBox" class="w-full h-[210px]">
+                <svg id="adminChartSvg" class="w-full h-full overflow-visible"></svg>
+              </div>
+            </section>
+
+            <section class="lg:col-span-4 border border-[#E4E4E7] rounded-lg bg-white overflow-hidden flex flex-col">
+              <div class="px-4 py-3.5 border-b border-[#E4E4E7]">
+                <h2 class="font-display text-[14.5px] font-semibold text-[#09090B]">Infrastructure Health</h2>
+                <p class="text-[12px] text-[#71717A]">Real-time worker & queue heartbeats</p>
+              </div>
+              <div class="divide-y divide-[#E4E4E7] flex-1 text-[12.5px]">
+                ${[
+                  { svc: 'AST Worker Pool (lagos-1)', meta: '6 / 8 slots active · 0 queued', status: 'Operational' },
+                  { svc: 'GitHub Webhook Ingest', meta: '99.99% uptime · 48ms avg ack', status: 'Operational' },
+                  { svc: 'Redis Cache & Rate Limiter', meta: '74.2% hit ratio · 1.1GB / 4GB', status: 'Operational' },
+                  { svc: 'PostgreSQL Primary (WAL)', meta: 'Replication lag: 12ms', status: 'Operational' }
+                ].map(item => `
+                  <div class="px-4 py-3 flex items-center justify-between gap-2">
+                    <div>
+                      <div class="font-medium text-[#09090B]">${item.svc}</div>
+                      <div class="font-mono text-[11px] text-[#71717A] mt-0.5">${item.meta}</div>
+                    </div>
+                    <span class="inline-flex items-center gap-1.5 font-mono text-[11px] text-[#1B4332]">
+                      <span class="w-1.5 h-1.5 rounded-full bg-[#15803D]"></span>${item.status}
+                    </span>
+                  </div>
+                `).join('')}
+              </div>
+            </section>
+          </div>
+        </div>
+      `;
+    }
+
+    function setAdminTimeframe(tf) {
+      adminTimeframe = tf;
+      renderActiveView();
+    }
+
+    function drawAdminTelemetrySvg() {
+      const box = document.getElementById('adminChartBox');
+      const svg = document.getElementById('adminChartSvg');
+      if (!box || !svg) return;
+
+      const d = ADMIN_DATA[adminTimeframe];
+      const w = box.clientWidth || 680;
+      const h = 210;
+      const padL = 36, padR = 32, padT = 14, padB = 24;
+      const plotW = w - padL - padR;
+      const plotH = h - padT - padB;
+      const maxBar = Math.max(...d.throughput) * 1.15;
+
+      const bars = d.throughput.map((val, i) => {
+        const bw = (plotW / d.throughput.length) * 0.56;
+        const bx = padL + (i / d.throughput.length) * plotW + 6;
+        const bh = (val / maxBar) * plotH;
+        const by = padT + plotH - bh;
+        return `<rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="2" fill="#E4E4E7"/>`;
+      }).join('');
+
+      const linePts = d.latency.map((lat, i) => {
+        const lx = padL + (i / d.latency.length) * plotW + 6 + ((plotW / d.latency.length) * 0.28);
+        const ly = padT + plotH - ((lat - 2.5) / 3.0) * plotH;
+        return `${i === 0 ? 'M' : 'L'} ${lx.toFixed(1)} ${ly.toFixed(1)}`;
+      }).join(' ');
+
+      svg.innerHTML = `
+        <line x1="${padL}" y1="${padT + plotH}" x2="${w - padR}" y2="${padT + plotH}" stroke="#E4E4E7"/>
+        ${bars}
+        <path d="${linePts}" fill="none" stroke="#1B4332" stroke-width="2" stroke-linecap="round"/>
+      `;
+    }
+
+    function viewAdminEconomics() {
+      const models = [
+        { model: 'gemini-2.5-pro', role: 'Root-Cause & Diff Synthesis', calls: '1,140', tokens: '2.42M', cache: '78.4%', cost: '$12.80' },
+        { model: 'claude-3-7-sonnet', role: 'Fallback Patch Verification', calls: '312', tokens: '0.94M', cache: '69.1%', cost: '$4.72' },
+        { model: 'gemini-2.5-flash-lite', role: 'PR Lint & Secret Pre-screen', calls: '3,890', tokens: '0.92M', cache: '71.8%', cost: '$0.90' }
+      ];
+      return `
+        <div class="max-w-[1280px] mx-auto space-y-5">
+          <div>
+            <h1 class="font-display text-[22px] font-semibold text-[#09090B]">
+              AI model <span class="font-editorial text-[26px] text-[#1B4332]">economics</span> & cache efficiency
+            </h1>
+            <p class="text-[13px] text-[#71717A] mt-0.5">Token consumption, AST context cache hit ratios, and unit cost per scan.</p>
+          </div>
+          <div class="border border-[#E4E4E7] rounded-lg bg-white overflow-hidden">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="border-b border-[#E4E4E7] bg-[#FAFAFA] text-[11.5px] font-medium text-[#52525B]">
+                  <th class="py-2.5 px-5">Model ID</th>
+                  <th class="py-2.5 px-4">Workload</th>
+                  <th class="py-2.5 px-4">Invocations</th>
+                  <th class="py-2.5 px-4">Tokens (7d)</th>
+                  <th class="py-2.5 px-4">Cache Hit</th>
+                  <th class="py-2.5 px-5 text-right">Total Cost</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-[#E4E4E7] text-[13px] tabular-nums">
+                ${models.map(m => `
+                  <tr class="hover:bg-[#FAFAFA]">
+                    <td class="py-3.5 px-5 font-mono font-medium text-[#09090B]">${m.model}</td>
+                    <td class="py-3.5 px-4 text-[#52525B]">${m.role}</td>
+                    <td class="py-3.5 px-4 font-mono text-[12.5px]">${m.calls}</td>
+                    <td class="py-3.5 px-4 font-mono text-[12.5px]">${m.tokens}</td>
+                    <td class="py-3.5 px-4 font-mono text-[12.5px] text-[#1B4332]">${m.cache}</td>
+                    <td class="py-3.5 px-5 text-right font-mono font-medium text-[#09090B]">${m.cost}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function viewAdminAuditQuotas() {
+      return `
+        <div class="max-w-[1280px] mx-auto space-y-5">
+          <div>
+            <h1 class="font-display text-[22px] font-semibold text-[#09090B]">
+              Workspace <span class="font-editorial text-[26px] text-[#1B4332]">quotas</span> & immutable audit log
+            </h1>
+            <p class="text-[13px] text-[#71717A] mt-0.5">Monthly compute allocation and cryptographic action trail.</p>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            ${[
+              { label: 'Monthly Scan Minutes', used: '1,482 / 5,000 mins', pct: 30 },
+              { label: 'AI Auto-PR Synthesis Quota', used: '35 / 200 PRs', pct: 18 },
+              { label: 'AST Index Storage', used: '1.8 / 10.0 GB', pct: 18 }
+            ].map(q => `
+              <div class="border border-[#E4E4E7] rounded-lg bg-white p-4 space-y-2">
+                <div class="flex justify-between text-[12.5px]">
+                  <span class="font-medium text-[#09090B]">${q.label}</span>
+                  <span class="font-mono text-[#52525B] tabular-nums">${q.pct}%</span>
+                </div>
+                <div class="w-full h-1.5 bg-[#F4F4F5] rounded-full overflow-hidden">
+                  <div class="h-full bg-[#1B4332]" style="width:${q.pct}%"></div>
+                </div>
+                <div class="font-mono text-[11.5px] text-[#71717A] tabular-nums">${q.used}</div>
+              </div>
+            `).join('')}
+          </div>
+
+          <div class="border border-[#E4E4E7] rounded-lg bg-white overflow-hidden">
+            <div class="px-5 py-3 border-b border-[#E4E4E7] bg-[#FAFAFA] font-mono text-[11.5px] text-[#52525B]">
+              IMMUTABLE SYSTEM AUDIT STREAM
+            </div>
+            <div class="divide-y divide-[#E4E4E7] font-mono text-[12px]">
+              <div class="px-5 py-3 flex flex-wrap justify-between gap-2"><span><strong class="text-[#09090B]">olasunkanmi@repohealth</strong> triggered manual diagnostic scan on <span class="text-[#1B4332]">skola-api</span></span><span class="text-[#71717A]">15:10:42 WAT</span></div>
+              <div class="px-5 py-3 flex flex-wrap justify-between gap-2"><span><strong class="text-[#09090B]">system-bot</strong> rotated GitHub App installation token (SHA-256 verified)</span><span class="text-[#71717A]">12:00:01 WAT</span></div>
+              <div class="px-5 py-3 flex flex-wrap justify-between gap-2"><span><strong class="text-[#09090B]">amina.yusuf</strong> approved merge gate policy (Block on Critical CWE ≥ 95%)</span><span class="text-[#71717A]">Yesterday</span></div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 5. SLIDE-OVER PATCH REVIEW DRAWER & ⌘K COMMAND PALETTE
+    // =========================================================================
+    function openPatchDrawer(issueId) {
+      const iss = ISSUES.find(i => i.id === issueId);
+      if (!iss) return;
+      activePatchId = issueId;
+
+      document.getElementById('drawerRepoPill').textContent = `${iss.repo} · ${iss.cwe}`;
+      document.getElementById('drawerFooterMeta').innerHTML = `Target branch: <span class="font-mono text-[#09090B]">main</span> (${iss.repo})`;
+
+      const btn = document.getElementById('drawerConfirmPrBtn');
+      if (iss.prCreated) {
+        btn.innerHTML = `<span>Pull Request ${iss.prNumber} Open</span>`;
+        btn.disabled = true;
+        btn.classList.add('opacity-60');
+      } else {
+        btn.innerHTML = `<i data-lucide="git-pull-request" class="w-3.5 h-3.5"></i><span>Create Pull Request (${iss.prNumber})</span>`;
+        btn.disabled = false;
+        btn.classList.remove('opacity-60');
+      }
+
+      const dot = iss.severity === 'Critical' ? 'bg-[#DC2626]' : 'bg-[#D97706]';
+      document.getElementById('drawerBody').innerHTML = `
+        <div class="space-y-2">
+          <div class="flex items-center gap-2">
+            <span class="inline-flex items-center gap-1.5 text-[12px] font-medium bg-[#FAFAFA] border border-[#E4E4E7] px-2 py-0.5 rounded">
+              <span class="w-1.5 h-1.5 rounded-full ${dot}"></span>${iss.severity}
+            </span>
+            <span class="font-mono text-[12px] text-[#71717A]">Confidence ${iss.confidence}</span>
+          </div>
+          <h3 class="font-display text-[17px] font-semibold text-[#09090B] leading-snug">${iss.title}</h3>
+          <div class="font-mono text-[11.5px] text-[#52525B]">${iss.file}</div>
+        </div>
+
+        <div class="space-y-1.5">
+          <div class="text-[12.5px] font-semibold text-[#09090B]">Root-cause analysis</div>
+          <p class="text-[13px] text-[#52525B] leading-relaxed">${iss.diagnosis}</p>
+        </div>
+
+        <div class="space-y-2">
+          <div class="text-[12.5px] font-semibold text-[#09090B]">Synthesized patch</div>
+          <div class="border border-[#E4E4E7] rounded-md overflow-hidden bg-[#FAFAFA]">
+            <div class="px-3.5 py-1.5 border-b border-[#E4E4E7] font-mono text-[11.5px] text-[#71717A] flex justify-between">
+              <span>${iss.file}</span>
+              <span>Unified diff</span>
+            </div>
+            <div class="py-2 overflow-x-auto font-mono text-[11.5px] leading-[1.65]">
+              ${renderDiffHtml(iss.diff)}
+            </div>
+          </div>
+        </div>
+      `;
+
+      const bd = document.getElementById('drawerBackdrop');
+      const pn = document.getElementById('patchDrawer');
+      bd.classList.remove('hidden');
+      requestAnimationFrame(() => {
+        bd.classList.remove('opacity-0');
+        pn.classList.remove('translate-x-full');
+      });
+      lucide.createIcons();
+    }
+
+    function closePatchDrawer() {
+      const bd = document.getElementById('drawerBackdrop');
+      const pn = document.getElementById('patchDrawer');
+      bd.classList.add('opacity-0');
+      pn.classList.add('translate-x-full');
+      setTimeout(() => bd.classList.add('hidden'), 180);
+    }
+
+    function executeDrawerPr() {
+      if (!activePatchId) return;
+      const iss = ISSUES.find(i => i.id === activePatchId);
+      if (iss) {
+        iss.prCreated = true;
+        closePatchDrawer();
+        renderActiveView();
+        showToast(`Created Pull Request ${iss.prNumber} in ${iss.repo}`);
+      }
+    }
+
+    // ⌘K Command Palette across all 18 functions
+    function openCommandPalette() {
+      const modal = document.getElementById('cmdModal');
+      const input = document.getElementById('cmdSearchInput');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      input.value = '';
+      filterCommandPalette('');
+      setTimeout(() => input.focus(), 30);
+    }
+
+    function closeCommandPalette() {
+      const modal = document.getElementById('cmdModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function filterCommandPalette(q) {
+      const query = q.trim().toLowerCase();
+      const allItems = [];
+      DOMAINS.forEach(d => {
+        d.tabs.forEach(t => {
+          allItems.push({ domainId: d.id, domainLabel: d.label, tabId: t.id, tabLabel: t.label, desc: t.desc });
+        });
+      });
+
+      const matches = allItems.filter(item =>
+        !query ||
+        item.tabLabel.toLowerCase().includes(query) ||
+        item.domainLabel.toLowerCase().includes(query) ||
+        item.desc.toLowerCase().includes(query)
+      );
+
+      document.getElementById('cmdResultsList').innerHTML = matches.length === 0
+        ? `<div class="p-6 text-center text-[13px] text-[#71717A]">No matching views found.</div>`
+        : matches.map(m => `
+          <button onclick="selectDomainAndTab('${m.domainId}', '${m.tabId}'); closeCommandPalette();" class="w-full text-left px-4 py-2.5 hover:bg-[#FAFAFA] flex items-center justify-between gap-3 cursor-pointer">
+            <div>
+              <div class="text-[13px] font-medium text-[#09090B]">${m.tabLabel}</div>
+              <div class="text-[11.5px] text-[#71717A]">${m.desc}</div>
+            </div>
+            <span class="font-mono text-[11px] text-[#71717A] bg-[#FAFAFA] border border-[#E4E4E7] px-2 py-0.5 rounded shrink-0">${m.domainLabel}</span>
+          </button>
+        `).join('');
+    }
+
+    // Keyboard shortcuts: Cmd/Ctrl+K, Escape, and '[' to collapse sidebar
+    window.addEventListener('keydown', e => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        openCommandPalette();
+      } else if (e.key === 'Escape') {
+        closeCommandPalette();
+        closePatchDrawer();
+      } else if (e.key === '[' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA') {
+        toggleSidebarCollapse();
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      if (activeTabId === 'dashboard') drawHealthTrendSvg();
+      if (activeTabId === 'telemetry') drawAdminTelemetrySvg();
+    });
+
+    // =========================================================================
+    // 6. HELPERS
+    // =========================================================================
+    function renderDiffHtml(lines) {
+      return lines.map(l => {
+        const bg = l.t === 'del' ? 'bg-[#FEF2F2]' : l.t === 'add' ? 'bg-[#ECFDF5]' : '';
+        const sym = l.t === 'del' ? '-' : l.t === 'add' ? '+' : ' ';
+        const col = l.t === 'del' ? 'text-[#991B1B]' : l.t === 'add' ? 'text-[#166534]' : 'text-[#52525B]';
+        const oStr = l.o !== null ? String(l.o).padStart(3, ' ') : '   ';
+        const nStr = l.n !== null ? String(l.n).padStart(3, ' ') : '   ';
+        return `<div class="px-3.5 flex whitespace-pre ${bg}"><span class="select-none text-[#71717A] w-14 shrink-0">${oStr} ${nStr}</span><span class="select-none w-4 shrink-0 ${col}">${sym}</span><span class="${col}">${escapeHtml(l.c)}</span></div>`;
+      }).join('');
+    }
+
+    function escapeHtml(s) {
+      return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      document.getElementById('toastMessage').textContent = msg;
+      el.classList.remove('hidden');
+      el.classList.add('flex');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { el.classList.add('hidden'); el.classList.remove('flex'); }, 2600);
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      syncNavigationAndRender();
+    });
+  </script>
+</body>
+</html>
